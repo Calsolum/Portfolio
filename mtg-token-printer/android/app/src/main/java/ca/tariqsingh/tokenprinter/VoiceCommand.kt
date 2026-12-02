@@ -2,13 +2,14 @@ package ca.tariqsingh.tokenprinter
 
 /**
  * What was said to the bubble: how many copies, which token, and whether it's a
- * Balloon or Brenard copy of a creature ([rule]) rather than a plain token.
+ * Balloon or Brenard copy of a creature ([rule]) or an [emblem] rather than a plain token.
  *
  * "two goblins" -> 2 x token search "goblin"
+ * "elspeth emblem" -> 1 x emblem search "elspeth"
  * "balloon copy of llanowar elves" -> 1 x Balloon copy of the creature "llanowar elves"
  * "print three food copies of grizzly bears" -> 3 x Brenard copy of "grizzly bears"
  */
-data class VoiceCommand(val copies: Int, val query: String, val rule: CopyRule? = null) {
+data class VoiceCommand(val copies: Int, val query: String, val rule: CopyRule? = null, val emblem: Boolean = false) {
     companion object {
         const val MAX_COPIES = 10
 
@@ -50,11 +51,17 @@ data class VoiceCommand(val copies: Int, val query: String, val rule: CopyRule? 
             }
             if (rule != null) takeCount()
 
-            val words = s.trim().split(" ").filter { it.isNotEmpty() }
+            var words = s.trim().split(" ").filter { it.isNotEmpty() }
+            // "emblem elspeth", "elspeth's emblem", "two elspeth emblems": the planeswalker's name, as said.
+            val emblem = rule == null && words.size > 1 && words.any { it == "emblem" || it == "emblems" }
+            if (emblem) {
+                words = words.filter { it != "emblem" && it != "emblems" && it != "of" && it != "the" }
+                    .map { it.removeSuffix("'s").removeSuffix("’s") }
+            }
             // Card names are searched as said; token searches match Scryfall's singular names.
-            val query = (if (rule == null) words.map(::singular) else words).joinToString(" ")
+            val query = (if (rule == null && !emblem) words.map(::singular) else words).joinToString(" ")
             if (query.isBlank()) return null
-            return VoiceCommand(copies.coerceIn(1, MAX_COPIES), query, rule)
+            return VoiceCommand(copies.coerceIn(1, MAX_COPIES), query, rule, emblem)
         }
 
         /** "goblins" -> "goblin", "elves" -> "elf", "zombies" -> "zombie"; leaves "glass" and short words alone. */

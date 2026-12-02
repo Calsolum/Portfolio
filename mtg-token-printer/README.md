@@ -4,6 +4,9 @@ Print Magic: The Gathering tokens on a Bluetooth label printer from an Android p
 Each token prints on one 50×80 mm label: name, dithered art, type line, rules text, a
 big power/toughness box and the artist credit. You can also type in your own token.
 
+The **Emblems** tab finds planeswalker emblems by the planeswalker's name ("elspeth" finds
+Elspeth, Sun's Champion Emblem). They print like tokens, without the power/toughness box.
+
 The **Balloon** tab makes copies for The Jolly Balloon Man: search any creature, and the
 label is that card as the token the ability creates, a 1/1 red Balloon (added to its
 creature types) with flying and haste, plus a reminder to sacrifice it at the next end step.
@@ -13,7 +16,7 @@ it gets +2/+2 and trample while you control Brenard.
 
 The **voice bubble** (Settings → Voice bubble) is a mic button that floats over other apps,
 so it sits on top of LifeTap during a game. Tap it and say a token: "two goblins", "treasure",
-"balloon llanowar elves" or "brenard grizzly bears". It uses the phone's own speech
+"elspeth emblem", "balloon llanowar elves" or "brenard grizzly bears". It uses the phone's own speech
 recognition, finds the best match on Scryfall, and shows a small card with the label and a
 **Print** button (Next shows the other matches, and the one you print becomes the first match
 for that phrase next time). Printing runs in the background, so you never leave LifeTap.
