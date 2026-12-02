@@ -46,6 +46,18 @@ class VoiceCommandTest {
     }
 
     @Test
+    fun emblems() {
+        assertEquals(VoiceCommand(1, "elspeth", emblem = true), parse("emblem elspeth"))
+        assertEquals(VoiceCommand(1, "elspeth", emblem = true), parse("Elspeth emblem"))
+        assertEquals(VoiceCommand(2, "elspeth", emblem = true), parse("two Elspeth emblems"))
+        assertEquals(VoiceCommand(1, "elspeth", emblem = true), parse("print elspeth's emblem"))
+        // Scryfall finds "Elspeth, Sun's Champion Emblem" from "elspeth sun champion" too.
+        assertEquals(VoiceCommand(1, "elspeth sun champion", emblem = true), parse("the emblem of Elspeth, Sun's Champion"))
+        // Plural planeswalker names aren't made singular like token searches.
+        assertEquals(VoiceCommand(1, "jace beleren", emblem = true), parse("jace beleren emblem"))
+    }
+
+    @Test
     fun nothingToSearch() {
         assertNull(parse(""))
         assertNull(parse("print"))

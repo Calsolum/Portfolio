@@ -285,10 +285,18 @@ class BubbleService : Service() {
     private fun find(command: VoiceCommand) {
         work?.cancel()
         work = scope.launch {
-            val what = if (command.rule == null) "tokens" else "creatures"
+            val what = when {
+                command.emblem -> "emblems"
+                command.rule != null -> "creatures"
+                else -> "tokens"
+            }
             card().message("Looking up \"${command.query}\"…")
             val found = try {
-                if (command.rule == null) deps.scryfall.search(command.query) else deps.scryfall.searchCreatures(command.query)
+                when {
+                    command.emblem -> deps.scryfall.searchEmblems(command.query)
+                    command.rule != null -> deps.scryfall.searchCreatures(command.query)
+                    else -> deps.scryfall.search(command.query)
+                }
             } catch (e: ApiException) {
                 card().message(e.message ?: "Search failed.", failed = true)
                 return@launch
@@ -297,7 +305,7 @@ class BubbleService : Service() {
                 card().message("No $what match \"${command.query}\".", failed = true)
                 return@launch
             }
-            val key = (command.rule?.key ?: "token") + ":" + command.query
+            val key = (command.rule?.key ?: if (command.emblem) "emblem" else "token") + ":" + command.query
             val remembered = deps.prefs.voiceChoice(key)
             val ordered = found.sortedByDescending { it.id == remembered }
             show(command, key, ordered, 0)

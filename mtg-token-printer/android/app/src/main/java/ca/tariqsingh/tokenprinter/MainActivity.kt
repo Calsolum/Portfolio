@@ -163,14 +163,16 @@ private fun HomeScreen(deps: Deps, open: (Token) -> Unit) {
     Column {
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Search") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Balloon") })
-            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Brenard") })
-            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Make your own") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Emblems") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Balloon") })
+            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Brenard") })
+            Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text("Make your own") })
         }
         when (tab) {
             0 -> SearchTab(deps, open)
-            1 -> CopyTab(deps, CopyRule.BALLOON, "The Jolly Balloon Man copies it as a 1/1 red Balloon with flying and haste.", open)
-            2 -> CopyTab(deps, CopyRule.BRENARD, "Brenard, Ginger Sculptor copies it as a 1/1 Food Golem artifact that sacrifices for 3 life.", open)
+            1 -> EmblemTab(deps, open)
+            2 -> CopyTab(deps, CopyRule.BALLOON, "The Jolly Balloon Man copies it as a 1/1 red Balloon with flying and haste.", open)
+            3 -> CopyTab(deps, CopyRule.BRENARD, "Brenard, Ginger Sculptor copies it as a 1/1 Food Golem artifact that sacrifices for 3 life.", open)
             else -> CustomTab(open)
         }
     }
@@ -182,6 +184,16 @@ private fun SearchTab(deps: Deps, open: (Token) -> Unit) = CardSearch(
     noun = "tokens",
     search = deps.scryfall::search,
     recent = remember { deps.prefs.recent() },
+    open = open,
+)
+
+/** Planeswalker emblems, searched by the planeswalker's name. */
+@Composable
+private fun EmblemTab(deps: Deps, open: (Token) -> Unit) = CardSearch(
+    label = "Search emblems (e.g. elspeth, chandra)",
+    noun = "emblems",
+    search = deps.scryfall::searchEmblems,
+    recent = emptyList(),
     open = open,
 )
 
@@ -490,7 +502,7 @@ private fun BubbleSettings(prefs: Prefs) {
             Text("Voice bubble", fontWeight = FontWeight.SemiBold)
             Text(
                 "A mic button that floats over other apps, like LifeTap. Tap it and say a token: " +
-                    "\"two goblins\", \"treasure\", \"balloon llanowar elves\" or \"brenard grizzly bears\". " +
+                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\" or \"brenard grizzly bears\". " +
                     "It shows the match with a Print button.",
                 style = MaterialTheme.typography.bodySmall,
             )

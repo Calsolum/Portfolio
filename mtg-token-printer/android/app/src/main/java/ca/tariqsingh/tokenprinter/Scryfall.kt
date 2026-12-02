@@ -26,6 +26,9 @@ class Scryfall(private val cacheDir: File) {
 
     suspend fun search(query: String): List<Token> = find("is:token ($query)", "unique=art&order=released&dir=desc")
 
+    /** Planeswalker emblems ("Elspeth, Sun's Champion Emblem"); Scryfall keeps them apart from tokens. */
+    suspend fun searchEmblems(query: String): List<Token> = find("t:emblem ($query)", "unique=art&order=released&dir=desc")
+
     /** Creature cards, one printing each, most-played first: what token copies start from. */
     suspend fun searchCreatures(query: String): List<Token> =
         find("${CopyRule.TARGETS} -is:digital ($query)", "unique=cards&order=edhrec")
