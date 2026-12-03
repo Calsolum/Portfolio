@@ -24,8 +24,14 @@ data class VoiceCommand(
     val momir: Int? = null,
     /** "Back side of ..." / "... back": print the other side of a double-faced card. */
     val back: Boolean = false,
+    /** Commander Momir's turn counter: "next turn" or "reset turns". */
+    val turn: TurnAction? = null,
 ) {
+    enum class TurnAction { NEXT, RESET }
+
     companion object {
+        /** [momir] value for a bare "momir": roll for the current turn. */
+        const val MOMIR_THIS_TURN = -1
         const val MAX_COPIES = 10
         const val MAX_MANA_VALUE = 16
 
@@ -39,6 +45,9 @@ data class VoiceCommand(
             "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
         )
         private val MOMIR = Regex("^(momir|mo mir|momo)( vig)?( basic)?( x)?( equals| is| at| of)? (\\S+) $")
+        private val NEXT_TURN = Regex("^(next turn|new turn|turn up|add a turn|plus one turn|end (of )?turn|pass (the )?turn) $")
+        private val RESET_TURNS = Regex("^(reset (the )?turns?|reset (the )?turn counter|turn reset|reset (the )?game|new game) $")
+        private val MOMIR_ALONE = Regex("^(momir|mo mir|momo)( vig)?( basic)?( this turn)? $")
         private val BACK_BEFORE = Regex("^(the )?(back|flip|other|transformed)( side| face)?( of)? ")
         private val BACK_AFTER = Regex(" (back|flip|other|transformed|flipped)( side| face)? $")
         private val PT = Regex("(^| )(\\d+) ?(/|slash|by) ?(\\d+)(?= )")
@@ -49,6 +58,10 @@ data class VoiceCommand(
         fun parse(spoken: String): VoiceCommand? {
             var s = spoken.lowercase().replace(Regex("[.!?,]"), " ").replace(Regex("\\s+"), " ").trim() + " "
             s = s.replace(FILLER, "").replace(Regex("\\btokens? "), "")
+
+            if (NEXT_TURN.matches(s)) return VoiceCommand(1, "", turn = TurnAction.NEXT)
+            if (RESET_TURNS.matches(s)) return VoiceCommand(1, "", turn = TurnAction.RESET)
+            if (MOMIR_ALONE.matches(s)) return VoiceCommand(1, "", momir = MOMIR_THIS_TURN)
 
             MOMIR.find(s)?.let { m ->
                 val word = m.groupValues[6]

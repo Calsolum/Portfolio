@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -73,7 +74,34 @@ class Scryfall(private val cacheDir: File) {
         BitmapFactory.decodeFile(file.path)
     }
 
-    private suspend fun get(url: String): Pair<Int, ByteArray> {
+    /**
+     * Art crops for these card names (the copy-makers' icons), from one Scryfall request,
+     * kept on the phone afterwards. Names Scryfall doesn't know are left out.
+     */
+    suspend fun artCrops(names: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
+        val file = File(cacheDir, "copy-maker-art-" + sha1(names.joinToString("|")) + ".json")
+        val json = if (file.exists()) {
+            file.readText()
+        } else {
+            val ids = JSONArray().apply { names.forEach { put(JSONObject().put("name", it)) } }
+            val (code, body) = get("$API/cards/collection", JSONObject().put("identifiers", ids).toString())
+            if (code != 200) throw ApiException("Scryfall search failed ($code).")
+            body.decodeToString().also { file.writeText(it) }
+        }
+        val data = JSONObject(json).optJSONArray("data") ?: JSONArray()
+        buildMap {
+            for (i in 0 until data.length()) {
+                val card = data.getJSONObject(i)
+                val face = card.optJSONArray("card_faces")?.optJSONObject(0)
+                val url = (card.optJSONObject("image_uris") ?: face?.optJSONObject("image_uris"))?.optString("art_crop") ?: continue
+                // Match on the full name or either face ("Grist, Voracious Larva // Grist, the Plague Swarm").
+                val faces = card.optString("name").split(" // ")
+                names.filter { it == card.optString("name") || it in faces }.forEach { put(it, url) }
+            }
+        }
+    }
+
+    private suspend fun get(url: String, postJson: String? = null): Pair<Int, ByteArray> {
         gate.withLock {
             val wait = MIN_INTERVAL_MS - (System.currentTimeMillis() - last)
             if (wait > 0) delay(wait)
@@ -83,6 +111,12 @@ class Scryfall(private val cacheDir: File) {
         return try {
             conn.setRequestProperty("User-Agent", USER_AGENT)
             conn.setRequestProperty("Accept", "application/json;q=0.9,*/*;q=0.8")
+            if (postJson != null) {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(postJson.toByteArray()) }
+            }
             conn.connectTimeout = 10_000
             conn.readTimeout = 20_000
             val code = conn.responseCode

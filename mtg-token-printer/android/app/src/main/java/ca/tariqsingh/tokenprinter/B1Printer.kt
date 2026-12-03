@@ -14,7 +14,13 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -100,8 +106,17 @@ class B1Printer(private val context: Context, private val prefs: Prefs) {
         synchronized(parser) { parser.feed(value) }.forEach { replies.trySend(it) }
     }
 
-    /** Print `black` (`Niimbot.PRINT_WIDTH` wide) as `copies` labels; `progress` gets 0..1. */
-    suspend fun print(black: BooleanArray, height: Int, copies: Int, progress: (String, Float) -> Unit) = lock.withLock {
+    /** Print `black` (`Niimbot.PRINT_WIDTH` wide) as `copies` labels; `progress` gets 0..1 on the main thread. */
+    suspend fun print(black: BooleanArray, height: Int, copies: Int, progress: (String, Float) -> Unit) {
+        // Progress goes to the screen without the print thread ever waiting for it.
+        val post = { message: String, fraction: Float -> main.post { progress(message, fraction) }; Unit }
+        // The rows go out from a thread of their own. On the main thread (where this used to
+        // run), any redraw or garbage collection held up the next row; a long enough hold-up
+        // let the printer run out of rows and stop mid-label, leaving a crease.
+        withContext(printThread) { lock.withLock { printRows(black, height, copies, post) } }
+    }
+
+    private suspend fun printRows(black: BooleanArray, height: Int, copies: Int, progress: (String, Float) -> Unit) {
         val width = Niimbot.PRINT_WIDTH
         progress("Connecting to the printer…", 0f)
         try {
@@ -122,9 +137,15 @@ class B1Printer(private val context: Context, private val prefs: Prefs) {
             // started sending, so a slow write doesn't add to it; falling behind lets
             // the printer run dry mid-label and leaves a line where it paused.
             val pause = Niimbot.rowDelayMs(width)
+            val log = PrintLog(height, pause)
+            this.log = log
             var next = SystemClock.elapsedRealtime()
+            var writeMs = 0L
             for (y in 0 until height) {
+                val sendAt = SystemClock.elapsedRealtime()
+                log.row(y, sendAt, writeMs)
                 write(Niimbot.imageRow(y, black, width).toBytes())
+                writeMs = SystemClock.elapsedRealtime() - sendAt
                 next += pause
                 val wait = next - SystemClock.elapsedRealtime()
                 if (wait > 0) delay(wait) else next = SystemClock.elapsedRealtime()
@@ -132,8 +153,10 @@ class B1Printer(private val context: Context, private val prefs: Prefs) {
             }
         } catch (e: ApiException) {
             disconnect()
+            saveLog("Failed: ${e.message}")
             throw e
         }
+        saveLog("Printed")
 
         // Finishing is best effort: by now the label has printed, as on the Pi.
         progress("Finishing…", 1f)
@@ -153,6 +176,14 @@ class B1Printer(private val context: Context, private val prefs: Prefs) {
         runCatching { command(Niimbot.endPrint(), required = false) }
         // Let go of the printer so the Kitchen Hub (or the phone, next time) can connect.
         disconnect()
+    }
+
+    private var log: PrintLog? = null
+
+    private fun saveLog(result: String) {
+        val l = log ?: return
+        log = null
+        prefs.printLog = l.summary(SystemClock.elapsedRealtime(), result)
     }
 
     fun disconnect() {
@@ -307,6 +338,16 @@ class B1Printer(private val context: Context, private val prefs: Prefs) {
     }
 
     companion object {
+        private val main = Handler(Looper.getMainLooper())
+
+        /** One thread for every print, raised above normal app work so rows leave on time. */
+        private val printThread = Executors.newSingleThreadExecutor { r ->
+            Thread({
+                runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY) }
+                r.run()
+            }, "b1-print")
+        }.asCoroutineDispatcher()
+
         private val SERVICE = UUID.fromString("e7810a71-73ae-499d-8c15-faa9aef0c3f2")
         private val CHARACTERISTIC = UUID.fromString("bef8d6c9-9c21-4c9e-b632-bd58c1009f9f")
         private val CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")

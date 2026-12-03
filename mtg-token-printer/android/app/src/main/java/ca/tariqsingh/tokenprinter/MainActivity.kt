@@ -52,10 +52,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.key
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -91,6 +92,13 @@ import androidx.compose.ui.unit.dp
 import coil.Coil
 import coil.ImageLoader
 import coil.compose.AsyncImage
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import okhttp3.OkHttpClient
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
@@ -246,52 +254,109 @@ private fun TabContent(deps: Deps, tab: Int, open: (Token) -> Unit) {
 }
 
 /**
- * Momir Basic: pick the mana value you paid X for, and get one random creature with that
- * mana value as a token. The detail screen has Print and Back only, so there's no reroll.
+ * Momir: pick the mana value you paid X for, and get one random creature with that mana value
+ * as a token. Commander mode adds a turn counter the mana value follows (turn 4 → a 4-drop) and
+ * keeps to creatures legal in Commander. The detail screen has Print and Back only: no rerolls.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MomirTab(deps: Deps, open: (Token) -> Unit) {
     val scope = rememberCoroutineScope()
-    var mv by rememberSaveable { mutableIntStateOf(2) }
+    var commander by remember { mutableStateOf(deps.prefs.momirCommander) }
+    var turn by remember { mutableIntStateOf(deps.prefs.momirTurn) }
+    var classicMv by rememberSaveable { mutableIntStateOf(2) }
+    // Commander: the mana value follows the turn unless changed for this roll.
+    var override by rememberSaveable { mutableStateOf<Int?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
+    var settingTurn by remember { mutableStateOf(false) }
+
+    fun setTurn(t: Int) {
+        turn = MomirGame.clampTurn(t)
+        deps.prefs.momirTurn = turn
+        override = null
+        error = null
+    }
+    val mv = if (commander) override ?: MomirGame.manaValueFor(turn) else classicMv
+    fun setMv(v: Int) {
+        val clamped = v.coerceIn(0, VoiceCommand.MAX_MANA_VALUE)
+        if (commander) override = clamped.takeIf { it != MomirGame.manaValueFor(turn) } else classicMv = clamped
+        error = null
+    }
 
     Column(
         Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !commander, onClick = { commander = false; deps.prefs.momirCommander = false; error = null }, label = { Text("Classic") })
+            FilterChip(selected = commander, onClick = { commander = true; deps.prefs.momirCommander = true; error = null }, label = { Text("Commander") })
+        }
         Text(
-            "Momir Vig: pay X, discard a card, and make a token copy of a random creature with mana value X.",
+            if (commander) {
+                "Commander Momir: the mana value follows the turn, and only creatures legal in Commander come up."
+            } else {
+                "Momir Vig: pay X, discard a card, and make a token copy of a random creature with mana value X."
+            },
             style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp),
         )
-        Text("Mana value", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 24.dp))
+
+        if (commander) {
+            Text("Turn", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 20.dp))
+            Text(
+                "$turn",
+                style = MaterialTheme.typography.displayLarge,
+                fontWeight = FontWeight.Bold,
+                // Long-press to type a turn number.
+                modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { settingTurn = true }).padding(horizontal = 24.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { confirmReset = true }, enabled = !loading) { Text("Reset") }
+                Button(onClick = { setTurn(MomirGame.next(turn)) }, enabled = !loading && turn < MomirGame.MAX_TURN) { Text("+1 turn") }
+            }
+            Text("Hold the number to set the turn.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Text(
+            if (commander && override == null) "Mana value (from the turn)" else "Mana value",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(top = 20.dp),
+        )
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-            OutlinedButton(onClick = { mv--; error = null }, enabled = mv > 0 && !loading, modifier = Modifier.size(72.dp)) {
+            val big = if (commander) 56.dp else 72.dp
+            OutlinedButton(onClick = { setMv(mv - 1) }, enabled = mv > 0 && !loading, modifier = Modifier.size(big)) {
                 Text("−", style = MaterialTheme.typography.headlineMedium)
             }
             Text(
                 "$mv",
-                style = MaterialTheme.typography.displayLarge,
+                style = if (commander) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.width(120.dp).padding(horizontal = 8.dp),
+                modifier = Modifier.width(110.dp).padding(horizontal = 8.dp),
                 textAlign = TextAlign.Center,
             )
-            OutlinedButton(
-                onClick = { mv++; error = null },
-                enabled = mv < VoiceCommand.MAX_MANA_VALUE && !loading,
-                modifier = Modifier.size(72.dp),
-            ) {
+            OutlinedButton(onClick = { setMv(mv + 1) }, enabled = mv < VoiceCommand.MAX_MANA_VALUE && !loading, modifier = Modifier.size(big)) {
                 Text("+", style = MaterialTheme.typography.headlineMedium)
             }
+        }
+        if (commander && override != null) {
+            TextButton(onClick = { override = null }) { Text("Back to turn $turn's ${MomirGame.manaValueFor(turn)}") }
         }
         Button(
             onClick = {
                 loading = true
                 error = null
+                val rollTurn = if (commander) turn else null
                 scope.launch {
                     try {
-                        val creature = deps.scryfall.random(CopyRule.momirQuery(mv))
-                        if (creature == null) error = "No creatures have mana value $mv." else open(CopyRule.MOMIR.copy(creature))
+                        val creature = deps.scryfall.random(MomirGame.query(mv, commander))
+                        if (creature == null) {
+                            error = if (commander) "No Commander-legal creatures have mana value $mv." else "No creatures have mana value $mv."
+                        } else {
+                            override = null
+                            open(MomirGame.token(creature, rollTurn))
+                        }
                     } catch (e: ApiException) {
                         error = e.message
                     } finally {
@@ -305,10 +370,43 @@ private fun MomirTab(deps: Deps, open: (Token) -> Unit) {
         if (loading) CircularProgressIndicator(Modifier.padding(16.dp))
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp)) }
         Text(
-            "No rerolls: the token you get is the one you print. Say \"momir 3\" to the bubble for the same thing.",
+            if (commander) {
+                "No rerolls. To the bubble: \"momir\" rolls for this turn, \"next turn\" adds one, \"reset turns\" starts a new game."
+            } else {
+                "No rerolls: the token you get is the one you print. Say \"momir 3\" to the bubble for the same thing."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 16.dp),
+        )
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Start a new game?") },
+            text = { Text("The turn goes back to ${MomirGame.FIRST_TURN}.") },
+            confirmButton = { TextButton(onClick = { setTurn(MomirGame.FIRST_TURN); confirmReset = false }) { Text("Reset") } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+        )
+    }
+    if (settingTurn) {
+        var typed by remember { mutableStateOf("$turn") }
+        AlertDialog(
+            onDismissRequest = { settingTurn = false },
+            title = { Text("Set the turn") },
+            text = {
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it.filter(Char::isDigit).take(2) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { typed.toIntOrNull()?.let { setTurn(it) }; settingTurn = false }, enabled = typed.toIntOrNull() != null) { Text("Set") }
+            },
+            dismissButton = { TextButton(onClick = { settingTurn = false }) { Text("Cancel") } },
         )
     }
 }
@@ -342,46 +440,93 @@ private fun EmblemTab(deps: Deps, open: (Token) -> Unit) = CardSearch(
 /** Pick any creature and the label is the token copy `rule` makes of it. */
 @Composable
 private fun CopiesTab(deps: Deps, open: (Token) -> Unit) {
-    var rule by remember { mutableStateOf(CopyRule.byKey(deps.prefs.copyMaker) ?: CopyRule.BALLOON) }
-    var picking by remember { mutableStateOf(false) }
-    Column {
-        // Which card is making the copy: Balloon Man, Brenard, Preston, Ratadrabik and the rest.
-        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-            OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text(rule.name, fontWeight = FontWeight.SemiBold)
-                    if (rule.alsoFrom.isNotEmpty()) {
-                        Text("also " + rule.alsoFrom.joinToString(", "), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                Text("▾", style = MaterialTheme.typography.titleLarge)
-            }
-            DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
-                CopyRule.ALL.forEach { r ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(r.name, fontWeight = if (r == rule) FontWeight.Bold else FontWeight.Normal)
-                                Text(r.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                        onClick = {
-                            rule = r
-                            deps.prefs.copyMaker = r.key
-                            picking = false
-                        },
-                    )
-                }
-            }
+    var rule by remember { mutableStateOf(CopyRule.byKey(deps.prefs.copyMaker)) }
+    // Pick from the grid first; after that the tab opens on the last copy-maker, with Change to pick again.
+    var picking by rememberSaveable { mutableStateOf(rule == null) }
+    val art by produceState(emptyMap<String, String>()) {
+        value = runCatching { deps.scryfall.artCrops(CopyRule.ALL.map { it.name }) }.getOrDefault(emptyMap())
+    }
+    val current = rule
+    if (picking || current == null) {
+        CopyMakerGrid(art, current) { r ->
+            rule = r
+            deps.prefs.copyMaker = r.key
+            picking = false
         }
-        Text(rule.summary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        return
+    }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable { picking = true }.padding(start = 16.dp, end = 8.dp, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CopyMakerIcon(art[current.name], Modifier.size(56.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(current.name, fontWeight = FontWeight.SemiBold)
+                Text(current.summary, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = { picking = true }) { Text("Change") }
+        }
         CardSearch(
             label = "Search creatures to copy (e.g. Llanowar Elves)",
             noun = "creatures",
             search = deps.scryfall::searchCreatures,
             recent = emptyList(),
-            open = { open(rule.copy(it)) },
+            open = { open(current.copy(it)) },
         )
+    }
+}
+
+/** Every copy-maker as an icon (its card's art) with its name, filtered by the search box; the last one used comes first. */
+@Composable
+private fun CopyMakerGrid(art: Map<String, String>, last: CopyRule?, pick: (CopyRule) -> Unit) {
+    var filter by rememberSaveable { mutableStateOf("") }
+    val shown = CopyRule.ALL
+        .sortedByDescending { it == last }
+        .filter { r -> filter.isBlank() || (listOf(r.name) + r.alsoFrom).any { it.contains(filter.trim(), ignoreCase = true) } }
+    Column(Modifier.padding(horizontal = 12.dp)) {
+        OutlinedTextField(
+            value = filter,
+            onValueChange = { filter = it },
+            label = { Text("Find a copy-maker (e.g. Ratadrabik, Kiki)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+        )
+        if (shown.isEmpty()) Text("No copy-maker matches \"${filter.trim()}\".", modifier = Modifier.padding(8.dp))
+        LazyVerticalGrid(columns = GridCells.Adaptive(104.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            gridItems(shown, key = { it.key }) { r ->
+                val selected = r == last
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                        .clickable { pick(r) }
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    CopyMakerIcon(art[r.name], Modifier.fillMaxWidth().aspectRatio(1.35f))
+                    Text(
+                        r.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    if (r.alsoFrom.isNotEmpty()) {
+                        Text("+${r.alsoFrom.size} more", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CopyMakerIcon(url: String?, modifier: Modifier) {
+    Box(modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -711,6 +856,24 @@ private fun FaceDetail(
     }
 }
 
+/** The last print's row timings: if a label pauses mid-print, this shows whether a row went out late. */
+@Composable
+private fun PrintLogSection(prefs: Prefs) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val log = remember(open) { prefs.printLog }
+    TextButton(onClick = { open = !open }) { Text(if (open) "Hide print log" else "Print log") }
+    if (open) {
+        Text(log ?: "Nothing printed yet.", style = MaterialTheme.typography.bodySmall)
+        if (log != null) {
+            OutlinedButton(onClick = {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Token Printer print log\n$log")
+                context.startActivity(Intent.createChooser(send, "Share print log"))
+            }) { Text("Share print log") }
+        }
+    }
+}
+
 @Composable
 private fun PrinterScreen(prefs: Prefs) {
     val context = LocalContext.current
@@ -723,6 +886,7 @@ private fun PrinterScreen(prefs: Prefs) {
             style = MaterialTheme.typography.bodySmall,
         )
         Text(if (address != null) "Remembered printer: $address" else "No printer remembered yet. The first print finds it.")
+        PrintLogSection(prefs)
         if (address != null) {
             OutlinedButton(onClick = { prefs.printerAddress = null; address = null }) { Text("Forget this printer") }
         }

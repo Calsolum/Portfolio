@@ -17,6 +17,21 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("bubble_enabled", false)
         set(value) = prefs.edit().putBoolean("bubble_enabled", value).apply()
 
+    /** Row timings from the last print (Settings → Print log), to show where a pause came from. */
+    var printLog: String?
+        get() = prefs.getString("print_log", null)
+        set(value) = prefs.edit().putString("print_log", value).apply()
+
+    /** Momir tab: Commander mode (turn counter, Commander-legal creatures) instead of Classic. */
+    var momirCommander: Boolean
+        get() = prefs.getBoolean("momir_commander", false)
+        set(value) = prefs.edit().putBoolean("momir_commander", value).apply()
+
+    /** Commander Momir's turn, kept until Reset (a new game). */
+    var momirTurn: Int
+        get() = prefs.getInt("momir_turn", MomirGame.FIRST_TURN)
+        set(value) = prefs.edit().putInt("momir_turn", MomirGame.clampTurn(value)).apply()
+
     /** The copy-making card last picked in the Copies tab. */
     var copyMaker: String?
         get() = prefs.getString("copy_maker", null)

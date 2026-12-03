@@ -74,6 +74,17 @@ class VoiceCommandTest {
     }
 
     @Test
+    fun commanderMomirTurns() {
+        assertEquals(VoiceCommand(1, "", turn = VoiceCommand.TurnAction.NEXT), parse("Next turn"))
+        assertEquals(VoiceCommand(1, "", turn = VoiceCommand.TurnAction.NEXT), parse("pass the turn"))
+        assertEquals(VoiceCommand(1, "", turn = VoiceCommand.TurnAction.RESET), parse("reset turns"))
+        assertEquals(VoiceCommand(1, "", turn = VoiceCommand.TurnAction.RESET), parse("new game"))
+        assertEquals(VoiceCommand(1, "", momir = VoiceCommand.MOMIR_THIS_TURN), parse("Momir"))
+        assertEquals(VoiceCommand(1, "", momir = VoiceCommand.MOMIR_THIS_TURN), parse("momir vig"))
+        assertEquals(VoiceCommand(1, "", momir = 5), parse("momir 5"))
+    }
+
+    @Test
     fun bareTokenNamesStayTokenSearches() {
         assertEquals(VoiceCommand(2, "food"), parse("two food"))
         assertEquals(VoiceCommand(1, "food golem"), parse("food golem"))
