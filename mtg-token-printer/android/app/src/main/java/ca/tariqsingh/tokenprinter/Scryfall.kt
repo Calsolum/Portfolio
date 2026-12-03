@@ -97,7 +97,7 @@ class Scryfall(private val cacheDir: File) {
 
     companion object {
         private const val API = "https://api.scryfall.com"
-        private const val USER_AGENT = "TokenPrinter/2.0 (Android)"
+        const val USER_AGENT = "TokenPrinter/2.0 (Android)"
         private const val MIN_INTERVAL_MS = 100L
 
         /**

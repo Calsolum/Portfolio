@@ -84,7 +84,11 @@ import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.Coil
+import coil.ImageLoader
 import coil.compose.AsyncImage
+import okhttp3.OkHttpClient
+import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -95,6 +99,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val deps = Deps.get(this)
+        // Scryfall's image server refuses OkHttp's default User-Agent (400), which left every
+        // thumbnail blank; send the app's own, as the API calls do.
+        Coil.setImageLoader(
+            ImageLoader.Builder(this)
+                .okHttpClient {
+                    OkHttpClient.Builder()
+                        .addInterceptor { chain ->
+                            chain.proceed(chain.request().newBuilder().header("User-Agent", Scryfall.USER_AGENT).build())
+                        }
+                        .build()
+                }
+                .build(),
+        )
         // The bubble's service stops with the app process; bring it back if it was left on.
         if (deps.prefs.bubbleEnabled && BubbleService.canRun(this)) BubbleService.start(this)
         setContent {
@@ -301,7 +318,14 @@ private fun SearchTab(deps: Deps, open: (Token) -> Unit) = CardSearch(
     search = deps.scryfall::search,
     recent = remember { deps.prefs.recent() },
     open = open,
+    preview = { token -> labelPreview(deps, token) },
 )
+
+/** A small copy of the label as it printed (Balloon, Momir, edited P/T and all), for the history list. */
+private suspend fun labelPreview(deps: Deps, token: Token): Bitmap = withContext(Dispatchers.Default) {
+    val label = LabelRenderer.render(token, deps.scryfall.art(token.artUrl))
+    Bitmap.createScaledBitmap(label, label.width / 4, label.height / 4, true).also { if (it !== label) label.recycle() }
+}
 
 /** Planeswalker emblems, searched by the planeswalker's name. */
 @Composable
@@ -332,6 +356,8 @@ private fun CardSearch(
     recent: List<Token>,
     open: (Token) -> Unit,
     hint: String? = null,
+    /** Draws a recently printed token's label for its row; null shows the Scryfall thumbnail. */
+    preview: (suspend (Token) -> Bitmap)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var results by rememberSaveable(stateSaver = TokenListSaver) { mutableStateOf<List<Token>>(emptyList()) }
@@ -382,7 +408,7 @@ private fun CardSearch(
         }
         LazyColumn {
             items(list, key = { (it.id ?: "custom") + it.name + it.typeLine }) { token ->
-                TokenRow(token) { open(token) }
+                TokenRow(token, if (showingRecent) preview else null) { open(token) }
                 HorizontalDivider()
             }
         }
@@ -390,14 +416,29 @@ private fun CardSearch(
 }
 
 @Composable
-private fun TokenRow(token: Token, onClick: () -> Unit) {
+private fun TokenRow(token: Token, preview: (suspend (Token) -> Bitmap)? = null, onClick: () -> Unit) {
+    val label by produceState<Bitmap?>(null, token, preview) {
+        if (preview != null) value = try { preview(token) } catch (e: Exception) { null }
+    }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (token.thumbUrl != null) {
+        val image = label
+        if (image != null) {
+            Image(
+                image.asImageBitmap(),
+                contentDescription = "Label preview",
+                modifier = Modifier.width(56.dp).aspectRatio(LabelRenderer.WIDTH.toFloat() / LabelRenderer.HEIGHT)
+                    .border(1.dp, MaterialTheme.colorScheme.outline),
+            )
+            Spacer(Modifier.width(12.dp))
+        } else if (token.thumbUrl != null) {
+            // The card's own thumbnail while the label draws (or for search results).
             AsyncImage(model = token.thumbUrl, contentDescription = null, modifier = Modifier.width(56.dp).aspectRatio(0.716f))
             Spacer(Modifier.width(12.dp))
+        } else if (preview != null) {
+            Spacer(Modifier.width(68.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(token.name, fontWeight = FontWeight.SemiBold)
