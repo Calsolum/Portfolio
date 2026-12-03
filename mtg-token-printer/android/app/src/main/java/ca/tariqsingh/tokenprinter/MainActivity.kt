@@ -52,6 +52,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -166,15 +170,87 @@ private fun HomeScreen(deps: Deps, open: (Token) -> Unit) {
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Emblems") })
             Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Balloon") })
             Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Brenard") })
-            Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text("Make your own") })
+            Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text("Preston") })
+            Tab(selected = tab == 5, onClick = { tab = 5 }, text = { Text("Momir") })
+            Tab(selected = tab == 6, onClick = { tab = 6 }, text = { Text("Make your own") })
         }
         when (tab) {
             0 -> SearchTab(deps, open)
             1 -> EmblemTab(deps, open)
             2 -> CopyTab(deps, CopyRule.BALLOON, "The Jolly Balloon Man copies it as a 1/1 red Balloon with flying and haste.", open)
             3 -> CopyTab(deps, CopyRule.BRENARD, "Brenard, Ginger Sculptor copies it as a 1/1 Food Golem artifact that sacrifices for 3 life.", open)
+            4 -> CopyTab(deps, CopyRule.PRESTON, "Preston, the Vanisher copies it as a 0/1 white Illusion (its other creature types are replaced).", open)
+            5 -> MomirTab(deps, open)
             else -> CustomTab(open)
         }
+    }
+}
+
+/**
+ * Momir Basic: pick the mana value you paid X for, and get one random creature with that
+ * mana value as a token. The detail screen has Print and Back only, so there's no reroll.
+ */
+@Composable
+private fun MomirTab(deps: Deps, open: (Token) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var mv by remember { mutableIntStateOf(2) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            "Momir Vig: pay X, discard a card, and make a token copy of a random creature with mana value X.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text("Mana value", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 24.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+            OutlinedButton(onClick = { mv--; error = null }, enabled = mv > 0 && !loading, modifier = Modifier.size(72.dp)) {
+                Text("−", style = MaterialTheme.typography.headlineMedium)
+            }
+            Text(
+                "$mv",
+                style = MaterialTheme.typography.displayLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(120.dp).padding(horizontal = 8.dp),
+                textAlign = TextAlign.Center,
+            )
+            OutlinedButton(
+                onClick = { mv++; error = null },
+                enabled = mv < VoiceCommand.MAX_MANA_VALUE && !loading,
+                modifier = Modifier.size(72.dp),
+            ) {
+                Text("+", style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+        Button(
+            onClick = {
+                loading = true
+                error = null
+                scope.launch {
+                    try {
+                        val creature = deps.scryfall.random(CopyRule.momirQuery(mv))
+                        if (creature == null) error = "No creatures have mana value $mv." else open(CopyRule.MOMIR.copy(creature))
+                    } catch (e: ApiException) {
+                        error = e.message
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth().height(56.dp).padding(top = 8.dp),
+        ) { Text(if (loading) "Finding a creature…" else "Make a random $mv-drop") }
+        if (loading) CircularProgressIndicator(Modifier.padding(16.dp))
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp)) }
+        Text(
+            "No rerolls: the token you get is the one you print. Say \"momir 3\" to the bubble for the same thing.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 16.dp),
+        )
     }
 }
 
@@ -328,9 +404,14 @@ private fun CustomTab(open: (Token) -> Unit) {
 }
 
 @Composable
-private fun DetailScreen(deps: Deps, token: Token) {
+private fun DetailScreen(deps: Deps, original: Token) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // "*" tokens need their numbers; any other token can have its P/T changed with Edit P/T.
+    var editingPt by remember { mutableStateOf(original.variablePt) }
+    var power by remember { mutableStateOf(original.power.takeUnless { Token.isVariable(it) }.orEmpty()) }
+    var toughness by remember { mutableStateOf(original.toughness.takeUnless { Token.isVariable(it) }.orEmpty()) }
+    val token = if (editingPt) original.withPt(power, toughness) else original
     var label by remember { mutableStateOf<Bitmap?>(null) }
     var copies by remember { mutableIntStateOf(1) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -346,6 +427,7 @@ private fun DetailScreen(deps: Deps, token: Token) {
     }
 
     LaunchedEffect(token) {
+        delay(250) // let typing in the P/T fields pause before redrawing
         val art = deps.scryfall.art(token.artUrl)
         label = withContext(Dispatchers.Default) { LabelRenderer.render(token, art) }
     }
@@ -400,6 +482,40 @@ private fun DetailScreen(deps: Deps, token: Token) {
             }
         }
 
+        if (editingPt) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = power,
+                    onValueChange = { power = it.take(4) },
+                    label = { Text("Power") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+                Text("/", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 8.dp))
+                OutlinedTextField(
+                    value = toughness,
+                    onValueChange = { toughness = it.take(4) },
+                    label = { Text("Toughness") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (original.variablePt) {
+                Text(
+                    "Printed as ${original.pt}. Fill in the numbers for this one; the rules text stays on the label.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        if (!original.variablePt && original.pt != null) {
+            TextButton(onClick = { editingPt = !editingPt }, enabled = !busy) {
+                Text(if (editingPt) "Use printed P/T (${original.pt})" else "Edit P/T")
+            }
+        }
+
         Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { copies-- }, enabled = copies > 1 && !busy) { Text("−") }
             Text("$copies ${if (copies == 1) "copy" else "copies"}", modifier = Modifier.padding(horizontal = 20.dp))
@@ -413,7 +529,7 @@ private fun DetailScreen(deps: Deps, token: Token) {
                 }
                 if (missing.isEmpty()) startPrint() else askPermission.launch(missing.toTypedArray())
             },
-            enabled = !busy && label != null,
+            enabled = !busy && label != null && !(editingPt && (Token.isVariable(token.power) || Token.isVariable(token.toughness))),
             modifier = Modifier.fillMaxWidth().height(56.dp),
         ) { Text(if (busy) "Printing…" else "Print") }
 
@@ -502,7 +618,7 @@ private fun BubbleSettings(prefs: Prefs) {
             Text("Voice bubble", fontWeight = FontWeight.SemiBold)
             Text(
                 "A mic button that floats over other apps, like LifeTap. Tap it and say a token: " +
-                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\" or \"brenard grizzly bears\". " +
+                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\" or \"brenard grizzly bears\", \"preston llanowar elves\". Add numbers for a * token (\"ooze 4/4\"), or say \"momir 3\" for Momir. " +
                     "It shows the match with a Print button.",
                 style = MaterialTheme.typography.bodySmall,
             )

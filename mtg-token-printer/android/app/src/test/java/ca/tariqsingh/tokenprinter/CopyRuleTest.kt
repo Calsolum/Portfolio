@@ -66,4 +66,29 @@ class CopyRuleTest {
         assertEquals("Token Enchantment Artifact Creature — Nymph Food Golem", b.typeLine("Enchantment Creature — Nymph"))
         assertEquals("Token Artifact Creature — Food Golem", b.typeLine("Creature"))
     }
+
+    @Test
+    fun momirIsTheCreatureAsAToken() {
+        val copy = CopyRule.MOMIR.copy(elves.copy(power = "4", toughness = "5"))
+        assertEquals("Llanowar Elves", copy.name)
+        assertEquals("Token Creature — Elf Druid", copy.typeLine)
+        assertEquals("4/5", copy.pt)
+        assertEquals("{T}: Add {G}.", copy.text)
+        assertEquals("momir:abc", copy.id)
+    }
+
+    @Test
+    fun momirQueryIsPaperCreaturesWithThatManaValue() {
+        assertEquals("t:creature mv=3 game:paper -is:funny", CopyRule.momirQuery(3))
+    }
+
+    @Test
+    fun prestonIsAZeroOneWhiteIllusion() {
+        val copy = CopyRule.PRESTON.copy(elves.copy(power = "4", toughness = "5"))
+        assertEquals("Token Creature — Illusion", copy.typeLine)
+        assertEquals("0/1", copy.pt)
+        assertEquals("{T}: Add {G}.\n(White.)", copy.text)
+        assertEquals("preston:abc", copy.id)
+        assertEquals("Legendary Token Artifact Creature — Illusion", CopyRule.PRESTON.typeLine("Legendary Artifact Creature — Golem"))
+    }
 }

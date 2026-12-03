@@ -17,6 +17,15 @@ data class Token(
 ) {
     val pt: String? get() = if (!power.isNullOrBlank() && !toughness.isNullOrBlank()) "$power/$toughness" else null
 
+    /** Power or toughness set by an ability ("*", "X", "1+*"), so the real numbers are filled in before printing. */
+    val variablePt: Boolean get() = isVariable(power) || isVariable(toughness)
+
+    /** This token with the power/toughness someone typed in; blank keeps the printed value. */
+    fun withPt(power: String, toughness: String): Token = copy(
+        power = power.trim().ifEmpty { this.power },
+        toughness = toughness.trim().ifEmpty { this.toughness },
+    )
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id ?: JSONObject.NULL)
         .put("name", name)
@@ -30,6 +39,10 @@ data class Token(
         .put("art_url", artUrl ?: JSONObject.NULL)
 
     companion object {
+        private val PLAIN_NUMBER = Regex("^-?\\d+$")
+
+        fun isVariable(value: String?): Boolean = !value.isNullOrBlank() && !PLAIN_NUMBER.matches(value.trim())
+
         fun fromJson(o: JSONObject) = Token(
             id = o.optStringOrNull("id"),
             name = o.optString("name"),

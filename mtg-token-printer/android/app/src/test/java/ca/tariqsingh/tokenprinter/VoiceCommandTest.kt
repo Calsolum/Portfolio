@@ -39,6 +39,14 @@ class VoiceCommandTest {
     }
 
     @Test
+    fun prestonCopies() {
+        assertEquals(VoiceCommand(1, "llanowar elves", CopyRule.PRESTON), parse("Preston llanowar elves"))
+        assertEquals(VoiceCommand(2, "grizzly bears", CopyRule.PRESTON), parse("two illusion copies of grizzly bears"))
+        assertEquals(VoiceCommand(1, "sol ring", CopyRule.PRESTON), parse("preston the vanisher copy of sol ring"))
+        assertEquals(VoiceCommand(1, "illusion"), parse("illusion"))
+    }
+
+    @Test
     fun bareTokenNamesStayTokenSearches() {
         assertEquals(VoiceCommand(2, "food"), parse("two food"))
         assertEquals(VoiceCommand(1, "food golem"), parse("food golem"))
@@ -55,6 +63,25 @@ class VoiceCommandTest {
         assertEquals(VoiceCommand(1, "elspeth sun champion", emblem = true), parse("the emblem of Elspeth, Sun's Champion"))
         // Plural planeswalker names aren't made singular like token searches.
         assertEquals(VoiceCommand(1, "jace beleren", emblem = true), parse("jace beleren emblem"))
+    }
+
+    @Test
+    fun momir() {
+        assertEquals(VoiceCommand(1, "", momir = 3), parse("momir 3"))
+        assertEquals(VoiceCommand(1, "", momir = 3), parse("Momir three"))
+        assertEquals(VoiceCommand(1, "", momir = 5), parse("momir vig x equals 5"))
+        assertEquals(VoiceCommand(1, "", momir = 0), parse("momir zero"))
+        assertEquals(VoiceCommand(1, "", momir = 16), parse("momir 40"))
+        assertNull(parse("momir banana"))
+    }
+
+    @Test
+    fun powerAndToughness() {
+        assertEquals(VoiceCommand(2, "ooze", power = "4", toughness = "4"), parse("two 4/4 oozes"))
+        assertEquals(VoiceCommand(1, "ooze", power = "4", toughness = "4"), parse("ooze 4/4"))
+        assertEquals(VoiceCommand(1, "ooze", power = "3", toughness = "5"), parse("ooze 3 by 5"))
+        assertEquals(VoiceCommand(1, "elemental", power = "2", toughness = "2"), parse("print a 2 slash 2 elemental token"))
+        assertEquals(VoiceCommand(3, "goblin"), parse("3 goblins"))
     }
 
     @Test

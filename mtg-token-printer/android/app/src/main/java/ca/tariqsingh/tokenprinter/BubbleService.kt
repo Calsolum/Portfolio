@@ -265,7 +265,7 @@ class BubbleService : Service() {
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         setListening(true)
-        card().message("Listening… say a token, like \"two goblins\" or \"balloon llanowar elves\".")
+        card().message("Listening… say a token (\"two goblins\", \"ooze 4/4\") or \"momir 3\".")
         r.startListening(intent)
     }
 
@@ -284,6 +284,7 @@ class BubbleService : Service() {
 
     private fun find(command: VoiceCommand) {
         work?.cancel()
+        command.momir?.let { return momir(it) }
         work = scope.launch {
             val what = when {
                 command.emblem -> "emblems"
@@ -307,28 +308,76 @@ class BubbleService : Service() {
             }
             val key = (command.rule?.key ?: if (command.emblem) "emblem" else "token") + ":" + command.query
             val remembered = deps.prefs.voiceChoice(key)
-            val ordered = found.sortedByDescending { it.id == remembered }
+            // Your last pick first; when a power/toughness was said, tokens that print it (or a "*") next.
+            val ordered = found.sortedWith(
+                compareByDescending<Token> { it.id == remembered }
+                    .thenByDescending { command.power != null && it.power == command.power && it.toughness == command.toughness }
+                    .thenByDescending { command.power != null && it.variablePt },
+            )
             show(command, key, ordered, 0)
         }
     }
 
     private suspend fun show(command: VoiceCommand, key: String, matches: List<Token>, index: Int) {
         val match = matches[index]
-        val token = command.rule?.copy(match) ?: match
-        card().message("Drawing ${token.name}…")
-        val art = deps.scryfall.art(token.artUrl)
-        val label = withContext(Dispatchers.Default) { LabelRenderer.render(token, art) }
-        val title = (if (command.copies > 1) "${command.copies} × " else "") + token.name
+        val base = command.rule?.copy(match) ?: match
+        val title = (if (command.copies > 1) "${command.copies} × " else "") + base.name
         val next = if (matches.size > 1) {
             { work = scope.launch { show(command, key, matches, (index + 1) % matches.size) } }
         } else {
             null
         }
-        val print = { print(token, label, command.copies, key, match.id) }
-        card().candidate(title, listOfNotNull(token.typeLine, token.pt).joinToString("  ·  "), label, print, next)
+        present(Candidate(title, base, command.copies, key, match.id, next), startingPt(base, command.power, command.toughness))
     }
 
-    private fun print(token: Token, label: Bitmap, copies: Int, key: String, matchId: String?) {
+    /** Momir Basic: one random creature with mana value [mv], as a token. No Next: a reroll would be cheating. */
+    private fun momir(mv: Int) {
+        work = scope.launch {
+            card().message("Momir: finding a random creature with mana value $mv…")
+            val creature = try {
+                deps.scryfall.random(CopyRule.momirQuery(mv))
+            } catch (e: ApiException) {
+                card().message(e.message ?: "Search failed.", failed = true)
+                return@launch
+            }
+            if (creature == null) {
+                card().message("No creatures have mana value $mv.", failed = true)
+                return@launch
+            }
+            val token = CopyRule.MOMIR.copy(creature)
+            present(Candidate("Momir $mv: ${token.name}", token, 1, null, null, null), startingPt(token, null, null))
+        }
+    }
+
+    /** What the card offers: [base] before any power/toughness is set, and where printing records the pick. */
+    private class Candidate(
+        val title: String,
+        val base: Token,
+        val copies: Int,
+        val key: String?,
+        val matchId: String?,
+        val next: (() -> Unit)?,
+    )
+
+    /** Steppers start at the spoken P/T, else the printed numbers; null when the token's P/T needs no setting. */
+    private fun startingPt(token: Token, power: String?, toughness: String?): Pair<Int, Int>? {
+        if (power == null && !token.variablePt) return null
+        val p = power?.toIntOrNull() ?: token.power?.toIntOrNull() ?: 1
+        val t = toughness?.toIntOrNull() ?: token.toughness?.toIntOrNull() ?: 1
+        return p to t
+    }
+
+    private suspend fun present(c: Candidate, pt: Pair<Int, Int>?, redraw: Boolean = false) {
+        val token = pt?.let { c.base.withPt(it.first.toString(), it.second.toString()) } ?: c.base
+        if (!redraw) card().message("Drawing ${token.name}…")
+        val art = deps.scryfall.art(token.artUrl)
+        val label = withContext(Dispatchers.Default) { LabelRenderer.render(token, art) }
+        val onPt = pt?.let { { newPt: Pair<Int, Int> -> work = scope.launch { present(c, newPt, redraw = true) } } }
+        val print = { print(token, label, c.copies, c.key, c.matchId) }
+        card().candidate(c.title, listOfNotNull(token.typeLine, token.pt).joinToString("  ·  "), label, print, c.next, pt, onPt)
+    }
+
+    private fun print(token: Token, label: Bitmap, copies: Int, key: String?, matchId: String?) {
         if (printing) return
         printing = true
         work = scope.launch {
@@ -340,7 +389,7 @@ class BubbleService : Service() {
                     c.printing("$message ${(fraction * 100).toInt()}%")
                 }
                 deps.prefs.addRecent(token)
-                matchId?.let { deps.prefs.setVoiceChoice(key, it) }
+                if (key != null && matchId != null) deps.prefs.setVoiceChoice(key, matchId)
                 c.message(if (copies == 1) "Printed ${token.name}." else "Printed $copies × ${token.name}.")
                 printing = false
                 delay(3_000)
@@ -366,6 +415,28 @@ class BubbleService : Service() {
         private val subtitle = TextView(ctx).apply { textSize = 13f; setTextColor(Color.DKGRAY) }
         private val image = ImageView(ctx).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
         private val status = TextView(ctx).apply { textSize = 14f; setPadding(0, dp(8), 0, 0) }
+        private var pt: Pair<Int, Int>? = null
+        private var onPt: ((Pair<Int, Int>) -> Unit)? = null
+        private val powerText = TextView(ctx).apply { textSize = 18f; setTextColor(Color.BLACK); setPadding(dp(8), 0, dp(8), 0) }
+        private val toughnessText = TextView(ctx).apply { textSize = 18f; setTextColor(Color.BLACK); setPadding(dp(8), 0, dp(8), 0) }
+        private fun stepper(text: String, change: (Pair<Int, Int>) -> Pair<Int, Int>) = Button(ctx).apply {
+            this.text = text
+            minWidth = 0
+            minimumWidth = dp(44)
+            setOnClickListener { pt?.let { old -> onPt?.invoke(change(old)) } }
+        }
+        private val ptRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(ctx).apply { text = "P"; setTextColor(Color.DKGRAY) })
+            addView(stepper("−") { (p, t) -> (p - 1).coerceAtLeast(0) to t })
+            addView(powerText)
+            addView(stepper("+") { (p, t) -> (p + 1).coerceAtMost(99) to t })
+            addView(TextView(ctx).apply { text = "   T"; setTextColor(Color.DKGRAY) })
+            addView(stepper("−") { (p, t) -> p to (t - 1).coerceAtLeast(0) })
+            addView(toughnessText)
+            addView(stepper("+") { (p, t) -> p to (t + 1).coerceAtMost(99) })
+        }
         private val printButton = Button(ctx).apply { text = "Print" }
         private val nextButton = Button(ctx).apply { text = "Next" }
         private val closeButton = Button(ctx).apply { text = "Cancel" }
@@ -377,6 +448,7 @@ class BubbleService : Service() {
             addView(title)
             addView(subtitle)
             addView(image, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(220)).apply { topMargin = dp(8) })
+            addView(ptRow)
             addView(status)
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -416,6 +488,7 @@ class BubbleService : Service() {
             title.visibility = View.GONE
             subtitle.visibility = View.GONE
             image.visibility = View.GONE
+            ptRow.visibility = View.GONE
             status.text = text
             status.setTextColor(if (failed) ERROR else Color.BLACK)
             printButton.visibility = View.GONE
@@ -425,7 +498,19 @@ class BubbleService : Service() {
             show()
         }
 
-        fun candidate(name: String, details: String, label: Bitmap, onPrint: () -> Unit, onNext: (() -> Unit)?) {
+        fun candidate(
+            name: String,
+            details: String,
+            label: Bitmap,
+            onPrint: () -> Unit,
+            onNext: (() -> Unit)?,
+            pt: Pair<Int, Int>? = null,
+            onPt: ((Pair<Int, Int>) -> Unit)? = null,
+        ) {
+            this.pt = pt
+            this.onPt = onPt
+            ptRow.visibility = if (pt != null) View.VISIBLE else View.GONE
+            pt?.let { (p, t) -> powerText.text = "$p"; toughnessText.text = "$t" }
             title.text = name
             title.visibility = View.VISIBLE
             subtitle.text = details
@@ -449,6 +534,7 @@ class BubbleService : Service() {
             status.setTextColor(Color.BLACK)
             printButton.isEnabled = false
             nextButton.isEnabled = false
+            ptRow.visibility = View.GONE
             closeButton.visibility = View.GONE
             show()
         }

@@ -8,12 +8,15 @@ package ca.tariqsingh.tokenprinter
  */
 data class CopyRule(
     val key: String,
-    val power: String,
-    val toughness: String,
+    /** The copy's power/toughness, or null to keep the creature's own. */
+    val power: String?,
+    val toughness: String?,
     /** Card types the copy gains, e.g. "Artifact". */
     val addTypes: List<String> = emptyList(),
     /** Subtypes the copy gains, e.g. "Food", "Golem". */
     val addSubtypes: List<String> = emptyList(),
+    /** True when the copy's subtypes are only [addSubtypes] ("it's a 0/1 white Illusion", not "in addition to its other types"). */
+    val replaceSubtypes: Boolean = false,
     /** Keywords the copy gains; printed first, and bare lines of them are dropped from the original. */
     val keywords: List<String> = emptyList(),
     /** Other abilities the copy gains, printed after the original's. */
@@ -28,8 +31,8 @@ data class CopyRule(
             id = card.id?.let { "$key:$it" },
             typeLine = typeLine(card.typeLine),
             text = text.joinToString("\n"),
-            power = power,
-            toughness = toughness,
+            power = power ?: card.power,
+            toughness = toughness ?: card.toughness,
         )
     }
 
@@ -41,7 +44,7 @@ data class CopyRule(
         val (supertypes, types) = words.partition { it in SUPERTYPES }
         val cardTypes = (addTypes.filterNot { it in types } + types).sortedBy { TYPE_ORDER.indexOf(it) }
         val subtypes = front.substringAfter("—", "").trim().split(" ").filter { it.isNotEmpty() }
-        val allSubtypes = subtypes + addSubtypes.filterNot { add -> subtypes.any { it.equals(add, ignoreCase = true) } }
+        val allSubtypes = if (replaceSubtypes) addSubtypes else subtypes + addSubtypes.filterNot { add -> subtypes.any { it.equals(add, ignoreCase = true) } }
         return (supertypes + "Token" + cardTypes).joinToString(" ") + " — " + allSubtypes.joinToString(" ")
     }
 
@@ -70,6 +73,31 @@ data class CopyRule(
             addSubtypes = listOf("Balloon"),
             keywords = listOf("flying", "haste"),
             reminder = "Red in addition to its other colors. Sacrifice it at the beginning of the next end step.",
+        )
+
+        /**
+         * Momir Vig, Simic Visionary (the Momir Basic avatar): "{X}, Discard a card: Create a
+         * token that's a copy of a creature card with mana value X chosen at random."
+         * The copy is the creature exactly, just a token.
+         */
+        val MOMIR = CopyRule(key = "momir", power = null, toughness = null)
+
+        /** Scryfall query for Momir's random creature with mana value [mv]: paper cards, no joke sets. */
+        fun momirQuery(mv: Int) = "t:creature mv=$mv game:paper -is:funny"
+
+        /**
+         * Preston, the Vanisher: "Whenever another nontoken creature you control enters, if it
+         * wasn't cast, create a token that's a copy of that creature, except it's a 0/1 white
+         * Illusion." No "in addition to", so the Illusion replaces its creature types and white
+         * replaces its colors; it keeps its card types, supertypes and abilities.
+         */
+        val PRESTON = CopyRule(
+            key = "preston",
+            power = "0",
+            toughness = "1",
+            addSubtypes = listOf("Illusion"),
+            replaceSubtypes = true,
+            reminder = "White.",
         )
 
         /**
