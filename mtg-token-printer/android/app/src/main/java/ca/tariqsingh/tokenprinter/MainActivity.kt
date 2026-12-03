@@ -170,15 +170,17 @@ private fun HomeScreen(deps: Deps, open: (Token) -> Unit) {
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Emblems") })
             Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Balloon") })
             Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Brenard") })
-            Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text("Momir") })
-            Tab(selected = tab == 5, onClick = { tab = 5 }, text = { Text("Make your own") })
+            Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text("Preston") })
+            Tab(selected = tab == 5, onClick = { tab = 5 }, text = { Text("Momir") })
+            Tab(selected = tab == 6, onClick = { tab = 6 }, text = { Text("Make your own") })
         }
         when (tab) {
             0 -> SearchTab(deps, open)
             1 -> EmblemTab(deps, open)
             2 -> CopyTab(deps, CopyRule.BALLOON, "The Jolly Balloon Man copies it as a 1/1 red Balloon with flying and haste.", open)
             3 -> CopyTab(deps, CopyRule.BRENARD, "Brenard, Ginger Sculptor copies it as a 1/1 Food Golem artifact that sacrifices for 3 life.", open)
-            4 -> MomirTab(deps, open)
+            4 -> CopyTab(deps, CopyRule.PRESTON, "Preston, the Vanisher copies it as a 0/1 white Illusion (its other creature types are replaced).", open)
+            5 -> MomirTab(deps, open)
             else -> CustomTab(open)
         }
     }
@@ -616,7 +618,7 @@ private fun BubbleSettings(prefs: Prefs) {
             Text("Voice bubble", fontWeight = FontWeight.SemiBold)
             Text(
                 "A mic button that floats over other apps, like LifeTap. Tap it and say a token: " +
-                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\" or \"brenard grizzly bears\". Add numbers for a * token (\"ooze 4/4\"), or say \"momir 3\" for Momir. " +
+                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\" or \"brenard grizzly bears\", \"preston llanowar elves\". Add numbers for a * token (\"ooze 4/4\"), or say \"momir 3\" for Momir. " +
                     "It shows the match with a Print button.",
                 style = MaterialTheme.typography.bodySmall,
             )

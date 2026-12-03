@@ -39,6 +39,14 @@ class VoiceCommandTest {
     }
 
     @Test
+    fun prestonCopies() {
+        assertEquals(VoiceCommand(1, "llanowar elves", CopyRule.PRESTON), parse("Preston llanowar elves"))
+        assertEquals(VoiceCommand(2, "grizzly bears", CopyRule.PRESTON), parse("two illusion copies of grizzly bears"))
+        assertEquals(VoiceCommand(1, "sol ring", CopyRule.PRESTON), parse("preston the vanisher copy of sol ring"))
+        assertEquals(VoiceCommand(1, "illusion"), parse("illusion"))
+    }
+
+    @Test
     fun bareTokenNamesStayTokenSearches() {
         assertEquals(VoiceCommand(2, "food"), parse("two food"))
         assertEquals(VoiceCommand(1, "food golem"), parse("food golem"))

@@ -8,6 +8,7 @@ package ca.tariqsingh.tokenprinter
  * "elspeth emblem" -> 1 x emblem search "elspeth"
  * "balloon copy of llanowar elves" -> 1 x Balloon copy of the creature "llanowar elves"
  * "print three food copies of grizzly bears" -> 3 x Brenard copy of "grizzly bears"
+ * "preston llanowar elves" -> 1 x Preston (0/1 white Illusion) copy of "llanowar elves"
  * "two 4/4 oozes" -> 2 x token search "ooze", printed as 4/4
  * "momir 3" -> a random creature with mana value 3 (Momir Basic)
  */
@@ -39,6 +40,7 @@ data class VoiceCommand(
         private val PT = Regex("(^| )(\\d+) ?(/|slash|by) ?(\\d+)(?= )")
         private val COPY_PREFIXES = listOf(
             Regex("^(the )?(jolly )?balloon( man)?( copy| copies)?( of)? ") to CopyRule.BALLOON,
+            Regex("^(preston( the vanisher)?( copy| copies)?|illusion (copy|copies))( of)? ") to CopyRule.PRESTON,
             Regex("^(brenard( copy| copies)?|food golem( copy| copies)?|(food|golem) (copy|copies))( of)? ") to CopyRule.BRENARD,
         )
 

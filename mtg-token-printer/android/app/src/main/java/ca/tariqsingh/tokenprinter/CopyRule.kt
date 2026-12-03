@@ -15,6 +15,8 @@ data class CopyRule(
     val addTypes: List<String> = emptyList(),
     /** Subtypes the copy gains, e.g. "Food", "Golem". */
     val addSubtypes: List<String> = emptyList(),
+    /** True when the copy's subtypes are only [addSubtypes] ("it's a 0/1 white Illusion", not "in addition to its other types"). */
+    val replaceSubtypes: Boolean = false,
     /** Keywords the copy gains; printed first, and bare lines of them are dropped from the original. */
     val keywords: List<String> = emptyList(),
     /** Other abilities the copy gains, printed after the original's. */
@@ -42,7 +44,7 @@ data class CopyRule(
         val (supertypes, types) = words.partition { it in SUPERTYPES }
         val cardTypes = (addTypes.filterNot { it in types } + types).sortedBy { TYPE_ORDER.indexOf(it) }
         val subtypes = front.substringAfter("—", "").trim().split(" ").filter { it.isNotEmpty() }
-        val allSubtypes = subtypes + addSubtypes.filterNot { add -> subtypes.any { it.equals(add, ignoreCase = true) } }
+        val allSubtypes = if (replaceSubtypes) addSubtypes else subtypes + addSubtypes.filterNot { add -> subtypes.any { it.equals(add, ignoreCase = true) } }
         return (supertypes + "Token" + cardTypes).joinToString(" ") + " — " + allSubtypes.joinToString(" ")
     }
 
@@ -82,6 +84,21 @@ data class CopyRule(
 
         /** Scryfall query for Momir's random creature with mana value [mv]: paper cards, no joke sets. */
         fun momirQuery(mv: Int) = "t:creature mv=$mv game:paper -is:funny"
+
+        /**
+         * Preston, the Vanisher: "Whenever another nontoken creature you control enters, if it
+         * wasn't cast, create a token that's a copy of that creature, except it's a 0/1 white
+         * Illusion." No "in addition to", so the Illusion replaces its creature types and white
+         * replaces its colors; it keeps its card types, supertypes and abilities.
+         */
+        val PRESTON = CopyRule(
+            key = "preston",
+            power = "0",
+            toughness = "1",
+            addSubtypes = listOf("Illusion"),
+            replaceSubtypes = true,
+            reminder = "White.",
+        )
 
         /**
          * Brenard, Ginger Sculptor: "Whenever another nontoken creature you control dies,

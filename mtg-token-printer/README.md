@@ -13,6 +13,8 @@ creature types) with flying and haste, plus a reminder to sacrifice it at the ne
 The **Brenard** tab does the same for Brenard, Ginger Sculptor: the copy is a 1/1 Food Golem
 artifact creature with "{2}, {T}, Sacrifice this token: You gain 3 life.", and a reminder that
 it gets +2/+2 and trample while you control Brenard.
+The **Preston** tab does it for Preston, the Vanisher: the copy is a 0/1 white Illusion, which
+replaces its other creature types and colors (it keeps its abilities).
 
 Tokens whose power/toughness is set by an ability (*/*, X/X, 1+*/1+*) open with Power and
 Toughness fields, so the label prints the numbers they have right now; the rules text stays.
@@ -23,7 +25,7 @@ random paper creature with that mana value (no Un-cards). There's no reroll: Bac
 
 The **voice bubble** (Settings → Voice bubble) is a mic button that floats over other apps,
 so it sits on top of LifeTap during a game. Tap it and say a token: "two goblins", "treasure",
-"elspeth emblem", "balloon llanowar elves" or "brenard grizzly bears". Add numbers for a * token
+"elspeth emblem", "balloon llanowar elves", "brenard grizzly bears" or "preston llanowar elves". Add numbers for a * token
 ("ooze 4/4", with + and − buttons on the card), or say "momir 3" for a Momir roll (Print or
 Cancel only). It uses the phone's own speech
 recognition, finds the best match on Scryfall, and shows a small card with the label and a
