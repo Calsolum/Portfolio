@@ -28,6 +28,15 @@ class TokenTest {
         assertEquals(ooze.text, made.text)
     }
 
+    /** The app saves the open token and each tab's results as JSON, so a round trip must keep everything. */
+    @Test
+    fun jsonRoundTrip() {
+        val full = ooze.copy(setName = "Set", thumbUrl = "https://example.com/t.jpg", artUrl = "https://example.com/a.jpg", artist = "Someone")
+        assertEquals(full, Token.fromJson(org.json.JSONObject(full.toJson().toString())))
+        val bare = Token(id = null, name = "Custom", typeLine = "Token Creature — Bear")
+        assertEquals(bare, Token.fromJson(org.json.JSONObject(bare.toJson().toString())))
+    }
+
     @Test
     fun blankKeepsThePrintedValue() {
         assertEquals("3/*", ooze.withPt("3", "").pt)

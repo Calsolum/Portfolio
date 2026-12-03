@@ -68,6 +68,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import org.json.JSONObject
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,7 +84,11 @@ import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.Coil
+import coil.ImageLoader
 import coil.compose.AsyncImage
+import okhttp3.OkHttpClient
+import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -90,6 +99,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val deps = Deps.get(this)
+        // Scryfall's image server refuses OkHttp's default User-Agent (400), which left every
+        // thumbnail blank; send the app's own, as the API calls do.
+        Coil.setImageLoader(
+            ImageLoader.Builder(this)
+                .okHttpClient {
+                    OkHttpClient.Builder()
+                        .addInterceptor { chain ->
+                            chain.proceed(chain.request().newBuilder().header("User-Agent", Scryfall.USER_AGENT).build())
+                        }
+                        .build()
+                }
+                .build(),
+        )
         // The bubble's service stops with the app process; bring it back if it was left on.
         if (deps.prefs.bubbleEnabled && BubbleService.canRun(this)) BubbleService.start(this)
         setContent {
@@ -114,10 +136,39 @@ private sealed interface Screen {
     data class Detail(val token: Token) : Screen
 }
 
+/** Saves the open screen (and a detail screen's token) so folding/unfolding the phone doesn't lose it. */
+private val ScreenSaver = Saver<Screen, String>(
+    save = {
+        when (it) {
+            Screen.Home -> "home"
+            Screen.Settings -> "settings"
+            is Screen.Detail -> it.token.toJson().toString()
+        }
+    },
+    restore = {
+        when (it) {
+            "home" -> Screen.Home
+            "settings" -> Screen.Settings
+            else -> Screen.Detail(Token.fromJson(JSONObject(it)))
+        }
+    },
+)
+
+/** Search results kept across leaving and coming back to a tab. */
+private val TokenListSaver = Saver<List<Token>, ArrayList<String>>(
+    save = { list -> ArrayList(list.map { it.toJson().toString() }) },
+    restore = { saved -> saved.map { Token.fromJson(JSONObject(it)) } },
+)
+
+private val TABS = listOf("Search", "Emblems", "Balloon", "Brenard", "Preston", "Momir", "Make your own")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun App(deps: Deps) {
-    var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+    var screen by rememberSaveable(stateSaver = ScreenSaver) { mutableStateOf<Screen>(Screen.Home) }
+    // The tab and everything typed or found on each tab outlive a trip to a token and back.
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tabState = rememberSaveableStateHolder()
     BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
 
     Scaffold(
@@ -153,27 +204,33 @@ private fun App(deps: Deps) {
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (val s = screen) {
-                Screen.Home -> HomeScreen(deps) { screen = Screen.Detail(it) }
+                Screen.Home -> HomeScreen(deps, tab, { tab = it }, tabState) { screen = Screen.Detail(it) }
                 Screen.Settings -> PrinterScreen(deps.prefs)
-                is Screen.Detail -> DetailScreen(deps, s.token)
+                is Screen.Detail -> DetailScreen(deps, s.token, TABS[tab]) { screen = Screen.Home }
             }
         }
     }
 }
 
 @Composable
-private fun HomeScreen(deps: Deps, open: (Token) -> Unit) {
-    var tab by remember { mutableIntStateOf(0) }
+private fun HomeScreen(
+    deps: Deps,
+    tab: Int,
+    selectTab: (Int) -> Unit,
+    tabState: SaveableStateHolder,
+    open: (Token) -> Unit,
+) {
     Column {
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Search") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Emblems") })
-            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Balloon") })
-            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Brenard") })
-            Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text("Preston") })
-            Tab(selected = tab == 5, onClick = { tab = 5 }, text = { Text("Momir") })
-            Tab(selected = tab == 6, onClick = { tab = 6 }, text = { Text("Make your own") })
+            TABS.forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { selectTab(i) }, text = { Text(name) }) }
         }
+        tabState.SaveableStateProvider(tab) { TabContent(deps, tab, open) }
+    }
+}
+
+@Composable
+private fun TabContent(deps: Deps, tab: Int, open: (Token) -> Unit) {
+    run {
         when (tab) {
             0 -> SearchTab(deps, open)
             1 -> EmblemTab(deps, open)
@@ -193,7 +250,7 @@ private fun HomeScreen(deps: Deps, open: (Token) -> Unit) {
 @Composable
 private fun MomirTab(deps: Deps, open: (Token) -> Unit) {
     val scope = rememberCoroutineScope()
-    var mv by remember { mutableIntStateOf(2) }
+    var mv by rememberSaveable { mutableIntStateOf(2) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -261,7 +318,14 @@ private fun SearchTab(deps: Deps, open: (Token) -> Unit) = CardSearch(
     search = deps.scryfall::search,
     recent = remember { deps.prefs.recent() },
     open = open,
+    preview = { token -> labelPreview(deps, token) },
 )
+
+/** A small copy of the label as it printed (Balloon, Momir, edited P/T and all), for the history list. */
+private suspend fun labelPreview(deps: Deps, token: Token): Bitmap = withContext(Dispatchers.Default) {
+    val label = LabelRenderer.render(token, deps.scryfall.art(token.artUrl))
+    Bitmap.createScaledBitmap(label, label.width / 4, label.height / 4, true).also { if (it !== label) label.recycle() }
+}
 
 /** Planeswalker emblems, searched by the planeswalker's name. */
 @Composable
@@ -292,22 +356,29 @@ private fun CardSearch(
     recent: List<Token>,
     open: (Token) -> Unit,
     hint: String? = null,
+    /** Draws a recently printed token's label for its row; null shows the Scryfall thumbnail. */
+    preview: (suspend (Token) -> Bitmap)? = null,
 ) {
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Token>>(emptyList()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var results by rememberSaveable(stateSaver = TokenListSaver) { mutableStateOf<List<Token>>(emptyList()) }
+    // What [results] were found for, so coming back to the tab doesn't search again.
+    var searched by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(query) {
+        if (query.trim() == searched && query.trim().length >= 2) return@LaunchedEffect
         error = null
         if (query.trim().length < 2) {
             results = emptyList()
+            searched = ""
             return@LaunchedEffect
         }
         delay(400) // wait for typing to pause; a new keystroke cancels this
         loading = true
         try {
             results = search(query.trim())
+            searched = query.trim()
             if (results.isEmpty()) error = "No $noun match \"${query.trim()}\"."
         } catch (e: ApiException) {
             error = e.message
@@ -337,7 +408,7 @@ private fun CardSearch(
         }
         LazyColumn {
             items(list, key = { (it.id ?: "custom") + it.name + it.typeLine }) { token ->
-                TokenRow(token) { open(token) }
+                TokenRow(token, if (showingRecent) preview else null) { open(token) }
                 HorizontalDivider()
             }
         }
@@ -345,14 +416,29 @@ private fun CardSearch(
 }
 
 @Composable
-private fun TokenRow(token: Token, onClick: () -> Unit) {
+private fun TokenRow(token: Token, preview: (suspend (Token) -> Bitmap)? = null, onClick: () -> Unit) {
+    val label by produceState<Bitmap?>(null, token, preview) {
+        if (preview != null) value = try { preview(token) } catch (e: Exception) { null }
+    }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (token.thumbUrl != null) {
+        val image = label
+        if (image != null) {
+            Image(
+                image.asImageBitmap(),
+                contentDescription = "Label preview",
+                modifier = Modifier.width(56.dp).aspectRatio(LabelRenderer.WIDTH.toFloat() / LabelRenderer.HEIGHT)
+                    .border(1.dp, MaterialTheme.colorScheme.outline),
+            )
+            Spacer(Modifier.width(12.dp))
+        } else if (token.thumbUrl != null) {
+            // The card's own thumbnail while the label draws (or for search results).
             AsyncImage(model = token.thumbUrl, contentDescription = null, modifier = Modifier.width(56.dp).aspectRatio(0.716f))
             Spacer(Modifier.width(12.dp))
+        } else if (preview != null) {
+            Spacer(Modifier.width(68.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(token.name, fontWeight = FontWeight.SemiBold)
@@ -367,11 +453,11 @@ private fun TokenRow(token: Token, onClick: () -> Unit) {
 
 @Composable
 private fun CustomTab(open: (Token) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var typeLine by remember { mutableStateOf("Token Creature — ") }
-    var power by remember { mutableStateOf("") }
-    var toughness by remember { mutableStateOf("") }
-    var text by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var typeLine by rememberSaveable { mutableStateOf("Token Creature — ") }
+    var power by rememberSaveable { mutableStateOf("") }
+    var toughness by rememberSaveable { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
 
     Column(
         Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
@@ -404,7 +490,7 @@ private fun CustomTab(open: (Token) -> Unit) {
 }
 
 @Composable
-private fun DetailScreen(deps: Deps, original: Token) {
+private fun DetailScreen(deps: Deps, original: Token, from: String, back: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // "*" tokens need their numbers; any other token can have its P/T changed with Edit P/T.
@@ -414,6 +500,7 @@ private fun DetailScreen(deps: Deps, original: Token) {
     val token = if (editingPt) original.withPt(power, toughness) else original
     var label by remember { mutableStateOf<Bitmap?>(null) }
     var copies by remember { mutableIntStateOf(1) }
+    var printed by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var failed by remember { mutableStateOf(false) }
@@ -445,6 +532,7 @@ private fun DetailScreen(deps: Deps, original: Token) {
                 }
                 deps.prefs.addRecent(token)
                 status = if (copies == 1) "Printed." else "Printed $copies copies."
+                printed = true
             } catch (e: ApiException) {
                 failed = true
                 status = e.message?.let { if (it.startsWith("Print failed")) it else "Print failed: $it" }
@@ -540,6 +628,12 @@ private fun DetailScreen(deps: Deps, original: Token) {
                 color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 16.dp),
             )
+        }
+        // One tap back to the tab you came from, with its search or mana value still there.
+        if (printed && !busy) {
+            OutlinedButton(onClick = back, modifier = Modifier.fillMaxWidth().height(56.dp).padding(top = 8.dp)) {
+                Text("Back to $from")
+            }
         }
     }
 }
