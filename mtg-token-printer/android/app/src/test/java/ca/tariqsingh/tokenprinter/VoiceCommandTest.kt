@@ -58,6 +58,25 @@ class VoiceCommandTest {
     }
 
     @Test
+    fun momir() {
+        assertEquals(VoiceCommand(1, "", momir = 3), parse("momir 3"))
+        assertEquals(VoiceCommand(1, "", momir = 3), parse("Momir three"))
+        assertEquals(VoiceCommand(1, "", momir = 5), parse("momir vig x equals 5"))
+        assertEquals(VoiceCommand(1, "", momir = 0), parse("momir zero"))
+        assertEquals(VoiceCommand(1, "", momir = 16), parse("momir 40"))
+        assertNull(parse("momir banana"))
+    }
+
+    @Test
+    fun powerAndToughness() {
+        assertEquals(VoiceCommand(2, "ooze", power = "4", toughness = "4"), parse("two 4/4 oozes"))
+        assertEquals(VoiceCommand(1, "ooze", power = "4", toughness = "4"), parse("ooze 4/4"))
+        assertEquals(VoiceCommand(1, "ooze", power = "3", toughness = "5"), parse("ooze 3 by 5"))
+        assertEquals(VoiceCommand(1, "elemental", power = "2", toughness = "2"), parse("print a 2 slash 2 elemental token"))
+        assertEquals(VoiceCommand(3, "goblin"), parse("3 goblins"))
+    }
+
+    @Test
     fun nothingToSearch() {
         assertNull(parse(""))
         assertNull(parse("print"))

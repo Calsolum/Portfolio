@@ -8,8 +8,9 @@ package ca.tariqsingh.tokenprinter
  */
 data class CopyRule(
     val key: String,
-    val power: String,
-    val toughness: String,
+    /** The copy's power/toughness, or null to keep the creature's own. */
+    val power: String?,
+    val toughness: String?,
     /** Card types the copy gains, e.g. "Artifact". */
     val addTypes: List<String> = emptyList(),
     /** Subtypes the copy gains, e.g. "Food", "Golem". */
@@ -28,8 +29,8 @@ data class CopyRule(
             id = card.id?.let { "$key:$it" },
             typeLine = typeLine(card.typeLine),
             text = text.joinToString("\n"),
-            power = power,
-            toughness = toughness,
+            power = power ?: card.power,
+            toughness = toughness ?: card.toughness,
         )
     }
 
@@ -71,6 +72,16 @@ data class CopyRule(
             keywords = listOf("flying", "haste"),
             reminder = "Red in addition to its other colors. Sacrifice it at the beginning of the next end step.",
         )
+
+        /**
+         * Momir Vig, Simic Visionary (the Momir Basic avatar): "{X}, Discard a card: Create a
+         * token that's a copy of a creature card with mana value X chosen at random."
+         * The copy is the creature exactly, just a token.
+         */
+        val MOMIR = CopyRule(key = "momir", power = null, toughness = null)
+
+        /** Scryfall query for Momir's random creature with mana value [mv]: paper cards, no joke sets. */
+        fun momirQuery(mv: Int) = "t:creature mv=$mv game:paper -is:funny"
 
         /**
          * Brenard, Ginger Sculptor: "Whenever another nontoken creature you control dies,

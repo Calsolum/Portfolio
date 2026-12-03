@@ -8,16 +8,35 @@ package ca.tariqsingh.tokenprinter
  * "elspeth emblem" -> 1 x emblem search "elspeth"
  * "balloon copy of llanowar elves" -> 1 x Balloon copy of the creature "llanowar elves"
  * "print three food copies of grizzly bears" -> 3 x Brenard copy of "grizzly bears"
+ * "two 4/4 oozes" -> 2 x token search "ooze", printed as 4/4
+ * "momir 3" -> a random creature with mana value 3 (Momir Basic)
  */
-data class VoiceCommand(val copies: Int, val query: String, val rule: CopyRule? = null, val emblem: Boolean = false) {
+data class VoiceCommand(
+    val copies: Int,
+    val query: String,
+    val rule: CopyRule? = null,
+    val emblem: Boolean = false,
+    /** Power/toughness said with the token ("4/4"), to fill in a "*" or replace the printed one. */
+    val power: String? = null,
+    val toughness: String? = null,
+    /** Momir Basic: the mana value of the random creature to make. */
+    val momir: Int? = null,
+) {
     companion object {
         const val MAX_COPIES = 10
+        const val MAX_MANA_VALUE = 16
 
         private val FILLER = Regex("^(please |can you |could you )*(print|make|create|give me|i need|i want)( me)? ")
         private val COUNT_WORDS = mapOf(
             "a" to 1, "an" to 1, "one" to 1, "two" to 2, "to" to 2, "too" to 2, "three" to 3, "four" to 4,
             "for" to 4, "five" to 5, "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10,
         )
+        private val NUMBERS = listOf(
+            "zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
+            "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+        )
+        private val MOMIR = Regex("^(momir|mo mir|momo)( vig)?( basic)?( x)?( equals| is| at| of)? (\\S+) $")
+        private val PT = Regex("(^| )(\\d+) ?(/|slash|by) ?(\\d+)(?= )")
         private val COPY_PREFIXES = listOf(
             Regex("^(the )?(jolly )?balloon( man)?( copy| copies)?( of)? ") to CopyRule.BALLOON,
             Regex("^(brenard( copy| copies)?|food golem( copy| copies)?|(food|golem) (copy|copies))( of)? ") to CopyRule.BRENARD,
@@ -27,6 +46,21 @@ data class VoiceCommand(val copies: Int, val query: String, val rule: CopyRule? 
         fun parse(spoken: String): VoiceCommand? {
             var s = spoken.lowercase().replace(Regex("[.!?,]"), " ").replace(Regex("\\s+"), " ").trim() + " "
             s = s.replace(FILLER, "").replace(Regex("\\btokens? "), "")
+
+            MOMIR.find(s)?.let { m ->
+                val word = m.groupValues[6]
+                val mv = word.toIntOrNull() ?: NUMBERS.indexOf(word).takeIf { it >= 0 } ?: return null
+                return VoiceCommand(1, "", momir = mv.coerceIn(0, MAX_MANA_VALUE))
+            }
+
+            // "4/4", "4 slash 4" or "4 by 4" anywhere sets the power/toughness.
+            var power: String? = null
+            var toughness: String? = null
+            PT.find(s)?.let { m ->
+                power = m.groupValues[2]
+                toughness = m.groupValues[4]
+                s = s.removeRange(m.range).replace(Regex("\\s+"), " ").trimStart()
+            }
 
             var copies = 1
             fun takeCount() {
@@ -61,7 +95,7 @@ data class VoiceCommand(val copies: Int, val query: String, val rule: CopyRule? 
             // Card names are searched as said; token searches match Scryfall's singular names.
             val query = (if (rule == null && !emblem) words.map(::singular) else words).joinToString(" ")
             if (query.isBlank()) return null
-            return VoiceCommand(copies.coerceIn(1, MAX_COPIES), query, rule, emblem)
+            return VoiceCommand(copies.coerceIn(1, MAX_COPIES), query, rule, emblem, power, toughness)
         }
 
         /** "goblins" -> "goblin", "elves" -> "elf", "zombies" -> "zombie"; leaves "glass" and short words alone. */

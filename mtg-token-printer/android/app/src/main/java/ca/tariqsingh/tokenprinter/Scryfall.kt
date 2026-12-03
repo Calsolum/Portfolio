@@ -33,6 +33,17 @@ class Scryfall(private val cacheDir: File) {
     suspend fun searchCreatures(query: String): List<Token> =
         find("${CopyRule.TARGETS} -is:digital ($query)", "unique=cards&order=edhrec")
 
+    /** One random card matching [query], or null when none does. */
+    suspend fun random(query: String): Token? = withContext(Dispatchers.IO) {
+        val q = URLEncoder.encode(query, "UTF-8")
+        val (code, body) = get("$API/cards/random?q=$q")
+        when (code) {
+            200 -> summarize(JSONObject(body.decodeToString()))
+            404 -> null
+            else -> throw ApiException("Scryfall search failed ($code).")
+        }
+    }
+
     private suspend fun find(query: String, options: String): List<Token> = withContext(Dispatchers.IO) {
         val q = URLEncoder.encode(query, "UTF-8")
         val (code, body) = get("$API/cards/search?q=$q&$options")
