@@ -1,0 +1,35 @@
+{
+ "object": "card",
+ "id": "ea7e4c65-b4c4-4795-9475-3cba71c50ea5",
+ "name": "Valki, God of Lies // Tibalt, Cosmic Impostor",
+ "layout": "modal_dfc",
+ "type_line": "Legendary Creature — God // Legendary Planeswalker — Tibalt",
+ "artist": "Yongjae Choi",
+ "set_name": "Kaldheim",
+ "card_faces": [
+  {
+   "object": "card_face",
+   "name": "Valki, God of Lies",
+   "type_line": "Legendary Creature — God",
+   "oracle_text": "When Valki enters, each opponent reveals their hand. For each opponent, exile a creature card they revealed this way until Valki leaves the battlefield.\n{X}: Choose a creature card exiled with Valki with mana value X. Valki becomes a copy of that card.",
+   "power": "2",
+   "toughness": "1",
+   "artist": "Yongjae Choi",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/e/a/ea7e4c65-b4c4-4795-9475-3cba71c50ea5.jpg?1783928244",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/e/a/ea7e4c65-b4c4-4795-9475-3cba71c50ea5.jpg?1783928244"
+   }
+  },
+  {
+   "object": "card_face",
+   "name": "Tibalt, Cosmic Impostor",
+   "type_line": "Legendary Planeswalker — Tibalt",
+   "oracle_text": "As Tibalt enters, you get an emblem with \"You may play cards exiled with Tibalt, Cosmic Impostor, and you may spend mana as though it were mana of any color to cast those spells.\"\n+2: Exile the top card of each player's library.\n−3: Exile target artifact or creature.\n−8: Exile all graveyards. Add {R}{R}{R}.",
+   "artist": "Yongjae Choi",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/back/e/a/ea7e4c65-b4c4-4795-9475-3cba71c50ea5.jpg?1783928244",
+    "art_crop": "https://cards.scryfall.io/art_crop/back/e/a/ea7e4c65-b4c4-4795-9475-3cba71c50ea5.jpg?1783928244"
+   }
+  }
+ ]
+}

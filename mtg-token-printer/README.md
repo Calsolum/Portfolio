@@ -7,14 +7,16 @@ big power/toughness box and the artist credit. You can also type in your own tok
 The **Emblems** tab finds planeswalker emblems by the planeswalker's name ("elspeth" finds
 Elspeth, Sun's Champion Emblem). They print like tokens, without the power/toughness box.
 
-The **Balloon** tab makes copies for The Jolly Balloon Man: search any creature, and the
-label is that card as the token the ability creates, a 1/1 red Balloon (added to its
-creature types) with flying and haste, plus a reminder to sacrifice it at the next end step.
-The **Brenard** tab does the same for Brenard, Ginger Sculptor: the copy is a 1/1 Food Golem
-artifact creature with "{2}, {T}, Sacrifice this token: You gain 3 life.", and a reminder that
-it gets +2/+2 and trample while you control Brenard.
-The **Preston** tab does it for Preston, the Vanisher: the copy is a 0/1 white Illusion, which
-replaces its other creature types and colors (it keeps its abilities).
+The **Copies** tab is for cards that make "a token that's a copy of" a creature "except"
+something: pick the card (The Jolly Balloon Man, Brenard, Preston, Ratadrabik of Urborg,
+Kiki-Jiki, Twinflame, Feldon, Helm of the Host, The Scarab God, Nightmare Shepherd, Hofri,
+Myrkul and more), search any creature, and the label is the token that card makes, written
+from its Oracle text: new P/T, added or replaced types, keywords, abilities, and a reminder
+for colour and when it leaves. The last card picked is remembered.
+
+Double-faced cards and tokens (transform, modal, flip) show **Front / Back** on the detail
+screen, and **Flip** on the voice bubble's card; each side prints with its own name, text,
+P/T and art. "Back side of ..." or "... back" to the bubble starts on the back.
 
 Tokens whose power/toughness is set by an ability (*/*, X/X, 1+*/1+*) open with Power and
 Toughness fields, so the label prints the numbers they have right now; the rules text stays.

@@ -320,14 +320,15 @@ class BubbleService : Service() {
 
     private suspend fun show(command: VoiceCommand, key: String, matches: List<Token>, index: Int) {
         val match = matches[index]
-        val base = command.rule?.copy(match) ?: match
-        val title = (if (command.copies > 1) "${command.copies} × " else "") + base.name
+        val copied = command.rule?.copy(match) ?: match
+        val base = if (command.back) copied.flipped() else copied
+        val prefix = if (command.copies > 1) "${command.copies} × " else ""
         val next = if (matches.size > 1) {
             { work = scope.launch { show(command, key, matches, (index + 1) % matches.size) } }
         } else {
             null
         }
-        present(Candidate(title, base, command.copies, key, match.id, next), startingPt(base, command.power, command.toughness))
+        present(Candidate(prefix, base, command.copies, key, match.id, next), startingPt(base, command.power, command.toughness))
     }
 
     /** Momir Basic: one random creature with mana value [mv], as a token. No Next: a reroll would be cheating. */
@@ -345,13 +346,13 @@ class BubbleService : Service() {
                 return@launch
             }
             val token = CopyRule.MOMIR.copy(creature)
-            present(Candidate("Momir $mv: ${token.name}", token, 1, null, null, null), startingPt(token, null, null))
+            present(Candidate("Momir $mv: ", token, 1, null, null, null), startingPt(token, null, null))
         }
     }
 
     /** What the card offers: [base] before any power/toughness is set, and where printing records the pick. */
-    private class Candidate(
-        val title: String,
+    private data class Candidate(
+        val prefix: String,
         val base: Token,
         val copies: Int,
         val key: String?,
@@ -374,7 +375,14 @@ class BubbleService : Service() {
         val label = withContext(Dispatchers.Default) { LabelRenderer.render(token, art) }
         val onPt = pt?.let { { newPt: Pair<Int, Int> -> work = scope.launch { present(c, newPt, redraw = true) } } }
         val print = { print(token, label, c.copies, c.key, c.matchId) }
-        card().candidate(c.title, listOfNotNull(token.typeLine, token.pt).joinToString("  ·  "), label, print, c.next, pt, onPt)
+        // Double-faced: Flip shows the other side, with its own P/T.
+        val onFlip = c.base.back?.let {
+            {
+                val flipped = c.copy(base = c.base.flipped())
+                work = scope.launch { present(flipped, startingPt(flipped.base, null, null)) }
+            }
+        }
+        card().candidate(c.prefix + token.name, listOfNotNull(token.typeLine, token.pt).joinToString("  ·  "), label, print, c.next, pt, onPt, onFlip)
     }
 
     private fun print(token: Token, label: Bitmap, copies: Int, key: String?, matchId: String?) {
@@ -439,6 +447,7 @@ class BubbleService : Service() {
         }
         private val printButton = Button(ctx).apply { text = "Print" }
         private val nextButton = Button(ctx).apply { text = "Next" }
+        private val flipButton = Button(ctx).apply { text = "Flip" }
         private val closeButton = Button(ctx).apply { text = "Cancel" }
         private val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -454,6 +463,7 @@ class BubbleService : Service() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.END
                 addView(closeButton)
+                addView(flipButton)
                 addView(nextButton)
                 addView(printButton)
             })
@@ -493,6 +503,7 @@ class BubbleService : Service() {
             status.setTextColor(if (failed) ERROR else Color.BLACK)
             printButton.visibility = View.GONE
             nextButton.visibility = View.GONE
+            flipButton.visibility = View.GONE
             closeButton.text = if (failed) "Close" else "Cancel"
             closeButton.visibility = View.VISIBLE
             show()
@@ -506,7 +517,11 @@ class BubbleService : Service() {
             onNext: (() -> Unit)?,
             pt: Pair<Int, Int>? = null,
             onPt: ((Pair<Int, Int>) -> Unit)? = null,
+            onFlip: (() -> Unit)? = null,
         ) {
+            flipButton.visibility = if (onFlip != null) View.VISIBLE else View.GONE
+            flipButton.isEnabled = true
+            flipButton.setOnClickListener { onFlip?.invoke() }
             this.pt = pt
             this.onPt = onPt
             ptRow.visibility = if (pt != null) View.VISIBLE else View.GONE
@@ -534,6 +549,7 @@ class BubbleService : Service() {
             status.setTextColor(Color.BLACK)
             printButton.isEnabled = false
             nextButton.isEnabled = false
+            flipButton.isEnabled = false
             ptRow.visibility = View.GONE
             closeButton.visibility = View.GONE
             show()

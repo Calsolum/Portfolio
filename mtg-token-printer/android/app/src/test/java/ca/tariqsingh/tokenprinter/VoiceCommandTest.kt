@@ -65,6 +65,15 @@ class VoiceCommandTest {
     }
 
     @Test
+    fun backSides() {
+        assertEquals(VoiceCommand(1, "delver of secret", back = true), parse("back side of delver of secrets"))
+        assertEquals(VoiceCommand(1, "delver of secret", back = true), parse("delver of secrets back"))
+        assertEquals(VoiceCommand(2, "incubator", back = true), parse("two incubators flipped"))
+        assertEquals(VoiceCommand(1, "valki god of lies", CopyRule.RATADRABIK, back = true), parse("the back of ratadrabik valki god of lies"))
+        assertEquals(VoiceCommand(1, "delver of secret"), parse("delver of secrets"))
+    }
+
+    @Test
     fun bareTokenNamesStayTokenSearches() {
         assertEquals(VoiceCommand(2, "food"), parse("two food"))
         assertEquals(VoiceCommand(1, "food golem"), parse("food golem"))

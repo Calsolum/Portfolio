@@ -40,7 +40,10 @@ data class CopyRule(
     /** What to say to the bubble before a creature's name: a regex, e.g. "ratadrabik( of urborg)?". */
     val spoken: String? = null,
 ) {
-    fun copy(card: Token): Token {
+    /** The token copy of [card]; a double-faced creature's other side is copied the same way, so either can be printed. */
+    fun copy(card: Token): Token = copyFace(card).copy(back = card.back?.let { copyFace(it) })
+
+    private fun copyFace(card: Token): Token {
         val kept = card.text.lines().map { it.trim() }.filter { it.isNotEmpty() && !isOnlyKeywords(it) }
         val keywordLine = keywords.joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { null }
         val text = listOfNotNull(keywordLine) + kept + abilities + listOfNotNull(reminder?.let { "($it)" })

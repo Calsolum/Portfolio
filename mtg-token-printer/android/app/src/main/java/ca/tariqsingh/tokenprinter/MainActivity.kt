@@ -53,6 +53,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.key
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardOptions
@@ -525,7 +527,25 @@ private fun CustomTab(open: (Token) -> Unit) {
 }
 
 @Composable
-private fun DetailScreen(deps: Deps, original: Token, from: String, back: () -> Unit) {
+private fun DetailScreen(deps: Deps, token: Token, from: String, back: () -> Unit) {
+    // Double-faced cards and tokens: choose which side to print. Each side starts fresh (its own P/T).
+    var showBack by rememberSaveable { mutableStateOf(false) }
+    val sides = token.back?.let { token.name to it.name }
+    key(showBack) {
+        FaceDetail(deps, if (showBack) token.flipped() else token, from, back, sides, showBack) { showBack = it }
+    }
+}
+
+@Composable
+private fun FaceDetail(
+    deps: Deps,
+    original: Token,
+    from: String,
+    back: () -> Unit,
+    sides: Pair<String, String>?,
+    showBack: Boolean,
+    chooseSide: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // "*" tokens need their numbers; any other token can have its P/T changed with Edit P/T.
@@ -593,6 +613,24 @@ private fun DetailScreen(deps: Deps, original: Token, from: String, back: () -> 
         Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (sides != null) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !showBack,
+                    onClick = { chooseSide(false) },
+                    enabled = !busy,
+                    label = { Text("Front: ${sides.first}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.weight(1f),
+                )
+                FilterChip(
+                    selected = showBack,
+                    onClick = { chooseSide(true) },
+                    enabled = !busy,
+                    label = { Text("Back: ${sides.second}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
         Box(
             Modifier.fillMaxWidth(0.75f).aspectRatio(LabelRenderer.WIDTH.toFloat() / LabelRenderer.HEIGHT).border(1.dp, MaterialTheme.colorScheme.outline),
             contentAlignment = Alignment.Center,

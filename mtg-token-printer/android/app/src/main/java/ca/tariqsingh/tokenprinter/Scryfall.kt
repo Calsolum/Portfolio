@@ -100,23 +100,35 @@ class Scryfall(private val cacheDir: File) {
         const val USER_AGENT = "TokenPrinter/2.0 (Android)"
         private const val MIN_INTERVAL_MS = 100L
 
+        /** Layouts whose two faces are two sides (or ends) you choose between when printing. */
+        private val TWO_SIDED = setOf("transform", "modal_dfc", "double_faced_token", "flip", "reversible_card")
+
         /**
-         * Reduce a Scryfall card to what the label needs. Double-faced tokens keep
-         * their text and art on the first face, so it fills in anything missing.
+         * Reduce a Scryfall card to what the label needs: the front face, with the other
+         * side as [Token.back] for double-faced cards and tokens. Each side uses its own
+         * name, type line, text, power/toughness and art, falling back to the card's.
          */
         fun summarize(card: JSONObject): Token {
-            val face = card.optJSONArray("card_faces")?.optJSONObject(0) ?: JSONObject()
-            fun pick(key: String): String? = listOf(card, face)
-                .firstOrNull { it.has(key) && !it.isNull(key) }?.optString(key)?.ifEmpty { null }
-            val images = card.optJSONObject("image_uris") ?: face.optJSONObject("image_uris")
+            val faces = card.optJSONArray("card_faces")
+            val front = summarizeFace(card, faces?.optJSONObject(0) ?: JSONObject(), first = true)
+            val twoSided = faces != null && faces.length() > 1 && card.optString("layout") in TWO_SIDED
+            return if (twoSided) front.copy(back = summarizeFace(card, faces!!.getJSONObject(1), first = false)) else front
+        }
+
+        private fun summarizeFace(card: JSONObject, face: JSONObject, first: Boolean): Token {
+            // The front face may take what's missing from the card; the back only shares the card's art and artist.
+            fun pick(key: String, sources: List<JSONObject>): String? =
+                sources.firstOrNull { it.has(key) && !it.isNull(key) }?.optString(key)?.ifEmpty { null }
+            val own = if (first) listOf(card, face) else listOf(face)
+            val images = face.optJSONObject("image_uris") ?: card.optJSONObject("image_uris")
             return Token(
                 id = card.getString("id"),
                 name = face.optString("name").ifEmpty { card.optString("name") },
                 typeLine = face.optString("type_line").ifEmpty { card.optString("type_line") },
-                text = pick("oracle_text") ?: "",
-                power = pick("power"),
-                toughness = pick("toughness"),
-                artist = pick("artist") ?: "",
+                text = pick("oracle_text", own) ?: "",
+                power = pick("power", own),
+                toughness = pick("toughness", own),
+                artist = pick("artist", listOf(face, card)) ?: "",
                 setName = card.optString("set_name"),
                 thumbUrl = images?.optString("small")?.ifEmpty { null },
                 artUrl = images?.optString("art_crop")?.ifEmpty { null },
