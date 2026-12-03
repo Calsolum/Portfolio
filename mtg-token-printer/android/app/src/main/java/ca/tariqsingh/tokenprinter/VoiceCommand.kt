@@ -38,11 +38,8 @@ data class VoiceCommand(
         )
         private val MOMIR = Regex("^(momir|mo mir|momo)( vig)?( basic)?( x)?( equals| is| at| of)? (\\S+) $")
         private val PT = Regex("(^| )(\\d+) ?(/|slash|by) ?(\\d+)(?= )")
-        private val COPY_PREFIXES = listOf(
-            Regex("^(the )?(jolly )?balloon( man)?( copy| copies)?( of)? ") to CopyRule.BALLOON,
-            Regex("^(preston( the vanisher)?( copy| copies)?|illusion (copy|copies))( of)? ") to CopyRule.PRESTON,
-            Regex("^(brenard( copy| copies)?|food golem( copy| copies)?|(food|golem) (copy|copies))( of)? ") to CopyRule.BRENARD,
-        )
+        // "<copy-maker> <creature>", e.g. "ratadrabik sheoldred" or "balloon copy of llanowar elves".
+        private val COPY_PREFIXES = CopyRule.ALL.mapNotNull { rule -> rule.spoken?.let { Regex("^($it)( of)? ") to rule } }
 
         /** Parse recognised speech; null when nothing is left to search for. */
         fun parse(spoken: String): VoiceCommand? {
@@ -77,7 +74,10 @@ data class VoiceCommand(
 
             takeCount()
             var rule: CopyRule? = null
+            // "chandra emblem" is an emblem search, not a copy of "emblem".
+            val saysEmblem = s.contains(Regex("\\bemblems? "))
             for ((prefix, r) in COPY_PREFIXES) {
+                if (saysEmblem) break
                 val match = prefix.find(s) ?: continue
                 // "balloon" or "food golem" on its own is a token search, not a copy of nothing.
                 if (s.substring(match.range.last + 1).isBlank()) break

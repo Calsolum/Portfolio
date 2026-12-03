@@ -47,6 +47,24 @@ class VoiceCommandTest {
     }
 
     @Test
+    fun otherCopyMakers() {
+        assertEquals(VoiceCommand(1, "sheoldred", CopyRule.RATADRABIK), parse("Ratadrabik Sheoldred"))
+        assertEquals(VoiceCommand(1, "sheoldred", CopyRule.RATADRABIK), parse("ratadrabik of urborg copy of sheoldred"))
+        assertEquals(VoiceCommand(2, "pestermite", CopyRule.KIKI_JIKI), parse("two kiki jiki copies of pestermite"))
+        assertEquals(VoiceCommand(1, "grave titan", CopyRule.SCARAB_GOD), parse("scarab god grave titan"))
+        assertEquals(VoiceCommand(1, "grave titan", CopyRule.NIGHTMARE_SHEPHERD), parse("nightmare shepherd grave titan"))
+        assertEquals(VoiceCommand(1, "solemn simulacrum", CopyRule.HELM), parse("helm of the host solemn simulacrum"))
+    }
+
+    @Test
+    fun copyMakerNamesDontSwallowOtherSearches() {
+        assertEquals(VoiceCommand(1, "nightmare horror"), parse("nightmare horror"))
+        assertEquals(VoiceCommand(1, "chandra", emblem = true), parse("chandra emblem"))
+        assertEquals(VoiceCommand(1, "kaya", emblem = true), parse("kaya emblem"))
+        assertEquals(VoiceCommand(1, "zombie"), parse("zombie"))
+    }
+
+    @Test
     fun bareTokenNamesStayTokenSearches() {
         assertEquals(VoiceCommand(2, "food"), parse("two food"))
         assertEquals(VoiceCommand(1, "food golem"), parse("food golem"))
