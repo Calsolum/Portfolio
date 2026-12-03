@@ -8,7 +8,7 @@ The **Emblems** tab finds planeswalker emblems by the planeswalker's name ("elsp
 Elspeth, Sun's Champion Emblem). They print like tokens, without the power/toughness box.
 
 The **Copies** tab is for cards that make "a token that's a copy of" a creature "except"
-something: pick the card (The Jolly Balloon Man, Brenard, Preston, Ratadrabik of Urborg,
+something: pick the card from a grid of icons (searchable by name; The Jolly Balloon Man, Brenard, Preston, Ratadrabik of Urborg,
 Kiki-Jiki, Twinflame, Feldon, Helm of the Host, The Scarab God, Nightmare Shepherd, Hofri,
 Myrkul and more), search any creature, and the label is the token that card makes, written
 from its Oracle text: new P/T, added or replaced types, keywords, abilities, and a reminder
@@ -23,7 +23,10 @@ Toughness fields, so the label prints the numbers they have right now; the rules
 Any other token has an **Edit P/T** button for the same thing.
 
 The **Momir** tab is for Momir Basic: pick a mana value (0–16) and it makes a token copy of a
-random paper creature with that mana value (no Un-cards). There's no reroll: Back throws it away.
+random paper creature with that mana value (no Un-cards). There's no reroll: Back throws it away. **Commander** mode adds a turn counter (+1 turn, Reset, hold the
+number to set it) that the mana value follows (turn 4 rolls a 4-drop, up to 16), keeps to
+creatures legal in Commander, and notes the turn on each token in Printed recently. To the
+bubble: "momir" rolls for this turn, "next turn" and "reset turns" move the counter.
 
 The **voice bubble** (Settings → Voice bubble) is a mic button that floats over other apps,
 so it sits on top of LifeTap during a game. Tap it and say a token: "two goblins", "treasure",
@@ -103,3 +106,6 @@ over the last one. It's a debug key for this sideloaded app only.
 
 To build it yourself, open `android/` in Android Studio, or run `./gradlew assembleDebug`.
 `./gradlew testDebugUnitTest` checks the packet bytes against the Pi's working code.
+
+If a label ever pauses mid-print, Settings → Print log shows the last print's row timings
+(and can share them): a late row means the phone held it up, a slow write means Bluetooth.

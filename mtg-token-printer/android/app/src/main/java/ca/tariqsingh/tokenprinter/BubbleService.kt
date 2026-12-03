@@ -284,6 +284,7 @@ class BubbleService : Service() {
 
     private fun find(command: VoiceCommand) {
         work?.cancel()
+        command.turn?.let { return turn(it) }
         command.momir?.let { return momir(it) }
         work = scope.launch {
             val what = when {
@@ -331,12 +332,34 @@ class BubbleService : Service() {
         present(Candidate(prefix, base, command.copies, key, match.id, next), startingPt(base, command.power, command.toughness))
     }
 
-    /** Momir Basic: one random creature with mana value [mv], as a token. No Next: a reroll would be cheating. */
-    private fun momir(mv: Int) {
+    /** "Next turn" / "reset turns": Commander Momir's turn counter. */
+    private fun turn(action: VoiceCommand.TurnAction) {
+        val turn = when (action) {
+            VoiceCommand.TurnAction.NEXT -> MomirGame.next(deps.prefs.momirTurn)
+            VoiceCommand.TurnAction.RESET -> MomirGame.FIRST_TURN
+        }
+        deps.prefs.momirTurn = turn
+        work = scope.launch {
+            val c = card()
+            c.message(if (action == VoiceCommand.TurnAction.RESET) "New game: turn $turn." else "Turn $turn. \"Momir\" makes a ${MomirGame.manaValueFor(turn)}-drop.")
+            delay(2_500)
+            c.remove()
+        }
+    }
+
+    /**
+     * Momir: one random creature with mana value [spoken] (or the current turn's, for a bare
+     * "momir"), as a token. Commander mode keeps to Commander-legal creatures and notes the
+     * turn. No Next: a reroll would be cheating.
+     */
+    private fun momir(spoken: Int) {
+        val commander = deps.prefs.momirCommander
+        val turn = deps.prefs.momirTurn
+        val mv = if (spoken == VoiceCommand.MOMIR_THIS_TURN) MomirGame.manaValueFor(turn) else spoken
         work = scope.launch {
             card().message("Momir: finding a random creature with mana value $mv…")
             val creature = try {
-                deps.scryfall.random(CopyRule.momirQuery(mv))
+                deps.scryfall.random(MomirGame.query(mv, commander))
             } catch (e: ApiException) {
                 card().message(e.message ?: "Search failed.", failed = true)
                 return@launch
@@ -345,8 +368,9 @@ class BubbleService : Service() {
                 card().message("No creatures have mana value $mv.", failed = true)
                 return@launch
             }
-            val token = CopyRule.MOMIR.copy(creature)
-            present(Candidate("Momir $mv: ", token, 1, null, null, null), startingPt(token, null, null))
+            val token = MomirGame.token(creature, if (commander) turn else null)
+            val prefix = if (commander) "Turn $turn · Momir $mv: " else "Momir $mv: "
+            present(Candidate(prefix, token, 1, null, null, null), startingPt(token, null, null))
         }
     }
 
