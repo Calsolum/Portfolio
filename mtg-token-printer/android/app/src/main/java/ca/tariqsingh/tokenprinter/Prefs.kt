@@ -17,6 +17,11 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("bubble_enabled", false)
         set(value) = prefs.edit().putBoolean("bubble_enabled", value).apply()
 
+    /** The copy-making card last picked in the Copies tab. */
+    var copyMaker: String?
+        get() = prefs.getString("copy_maker", null)
+        set(value) = prefs.edit().putString("copy_maker", value).apply()
+
     /** Which result a spoken search last printed, so "goblin" keeps finding the same Goblin. */
     fun voiceChoice(key: String): String? = prefs.getString("voice_choice:$key", null)
 

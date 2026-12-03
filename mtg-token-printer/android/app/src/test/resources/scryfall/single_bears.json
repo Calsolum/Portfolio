@@ -1,0 +1,16 @@
+{
+ "object": "card",
+ "id": "409f9b88-f03e-40b6-9883-68c14c37c0de",
+ "name": "Grizzly Bears",
+ "layout": "normal",
+ "type_line": "Creature — Bear",
+ "oracle_text": "",
+ "power": "2",
+ "toughness": "2",
+ "artist": "D. J. Cleland-Hura",
+ "set_name": "Tenth Edition",
+ "image_uris": {
+  "small": "https://cards.scryfall.io/small/front/4/0/409f9b88-f03e-40b6-9883-68c14c37c0de.jpg?1783943001",
+  "art_crop": "https://cards.scryfall.io/art_crop/front/4/0/409f9b88-f03e-40b6-9883-68c14c37c0de.jpg?1783943001"
+ }
+}

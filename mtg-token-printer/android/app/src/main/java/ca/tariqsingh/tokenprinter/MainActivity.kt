@@ -52,6 +52,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.key
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -160,7 +164,7 @@ private val TokenListSaver = Saver<List<Token>, ArrayList<String>>(
     restore = { saved -> saved.map { Token.fromJson(JSONObject(it)) } },
 )
 
-private val TABS = listOf("Search", "Emblems", "Balloon", "Brenard", "Preston", "Momir", "Make your own")
+private val TABS = listOf("Search", "Emblems", "Copies", "Momir", "Make your own")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -234,10 +238,8 @@ private fun TabContent(deps: Deps, tab: Int, open: (Token) -> Unit) {
         when (tab) {
             0 -> SearchTab(deps, open)
             1 -> EmblemTab(deps, open)
-            2 -> CopyTab(deps, CopyRule.BALLOON, "The Jolly Balloon Man copies it as a 1/1 red Balloon with flying and haste.", open)
-            3 -> CopyTab(deps, CopyRule.BRENARD, "Brenard, Ginger Sculptor copies it as a 1/1 Food Golem artifact that sacrifices for 3 life.", open)
-            4 -> CopyTab(deps, CopyRule.PRESTON, "Preston, the Vanisher copies it as a 0/1 white Illusion (its other creature types are replaced).", open)
-            5 -> MomirTab(deps, open)
+            2 -> CopiesTab(deps, open)
+            3 -> MomirTab(deps, open)
             else -> CustomTab(open)
         }
     }
@@ -339,14 +341,49 @@ private fun EmblemTab(deps: Deps, open: (Token) -> Unit) = CardSearch(
 
 /** Pick any creature and the label is the token copy `rule` makes of it. */
 @Composable
-private fun CopyTab(deps: Deps, rule: CopyRule, hint: String, open: (Token) -> Unit) = CardSearch(
-    label = "Search creatures to copy (e.g. Llanowar Elves)",
-    noun = "creatures",
-    search = deps.scryfall::searchCreatures,
-    recent = emptyList(),
-    hint = hint,
-    open = { open(rule.copy(it)) },
-)
+private fun CopiesTab(deps: Deps, open: (Token) -> Unit) {
+    var rule by remember { mutableStateOf(CopyRule.byKey(deps.prefs.copyMaker) ?: CopyRule.BALLOON) }
+    var picking by remember { mutableStateOf(false) }
+    Column {
+        // Which card is making the copy: Balloon Man, Brenard, Preston, Ratadrabik and the rest.
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text(rule.name, fontWeight = FontWeight.SemiBold)
+                    if (rule.alsoFrom.isNotEmpty()) {
+                        Text("also " + rule.alsoFrom.joinToString(", "), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Text("▾", style = MaterialTheme.typography.titleLarge)
+            }
+            DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                CopyRule.ALL.forEach { r ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(r.name, fontWeight = if (r == rule) FontWeight.Bold else FontWeight.Normal)
+                                Text(r.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        onClick = {
+                            rule = r
+                            deps.prefs.copyMaker = r.key
+                            picking = false
+                        },
+                    )
+                }
+            }
+        }
+        Text(rule.summary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        CardSearch(
+            label = "Search creatures to copy (e.g. Llanowar Elves)",
+            noun = "creatures",
+            search = deps.scryfall::searchCreatures,
+            recent = emptyList(),
+            open = { open(rule.copy(it)) },
+        )
+    }
+}
 
 @Composable
 private fun CardSearch(
@@ -490,7 +527,25 @@ private fun CustomTab(open: (Token) -> Unit) {
 }
 
 @Composable
-private fun DetailScreen(deps: Deps, original: Token, from: String, back: () -> Unit) {
+private fun DetailScreen(deps: Deps, token: Token, from: String, back: () -> Unit) {
+    // Double-faced cards and tokens: choose which side to print. Each side starts fresh (its own P/T).
+    var showBack by rememberSaveable { mutableStateOf(false) }
+    val sides = token.back?.let { token.name to it.name }
+    key(showBack) {
+        FaceDetail(deps, if (showBack) token.flipped() else token, from, back, sides, showBack) { showBack = it }
+    }
+}
+
+@Composable
+private fun FaceDetail(
+    deps: Deps,
+    original: Token,
+    from: String,
+    back: () -> Unit,
+    sides: Pair<String, String>?,
+    showBack: Boolean,
+    chooseSide: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // "*" tokens need their numbers; any other token can have its P/T changed with Edit P/T.
@@ -558,6 +613,24 @@ private fun DetailScreen(deps: Deps, original: Token, from: String, back: () -> 
         Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (sides != null) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !showBack,
+                    onClick = { chooseSide(false) },
+                    enabled = !busy,
+                    label = { Text("Front: ${sides.first}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.weight(1f),
+                )
+                FilterChip(
+                    selected = showBack,
+                    onClick = { chooseSide(true) },
+                    enabled = !busy,
+                    label = { Text("Back: ${sides.second}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
         Box(
             Modifier.fillMaxWidth(0.75f).aspectRatio(LabelRenderer.WIDTH.toFloat() / LabelRenderer.HEIGHT).border(1.dp, MaterialTheme.colorScheme.outline),
             contentAlignment = Alignment.Center,
@@ -712,7 +785,7 @@ private fun BubbleSettings(prefs: Prefs) {
             Text("Voice bubble", fontWeight = FontWeight.SemiBold)
             Text(
                 "A mic button that floats over other apps, like LifeTap. Tap it and say a token: " +
-                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\" or \"brenard grizzly bears\", \"preston llanowar elves\". Add numbers for a * token (\"ooze 4/4\"), or say \"momir 3\" for Momir. " +
+                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\", \"ratadrabik sheoldred\" or any copy-maker from the Copies tab and a creature. Add numbers for a * token (\"ooze 4/4\"), or say \"momir 3\" for Momir. " +
                     "It shows the match with a Print button.",
                 style = MaterialTheme.typography.bodySmall,
             )

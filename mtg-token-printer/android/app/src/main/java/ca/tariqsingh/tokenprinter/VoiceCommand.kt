@@ -22,6 +22,8 @@ data class VoiceCommand(
     val toughness: String? = null,
     /** Momir Basic: the mana value of the random creature to make. */
     val momir: Int? = null,
+    /** "Back side of ..." / "... back": print the other side of a double-faced card. */
+    val back: Boolean = false,
 ) {
     companion object {
         const val MAX_COPIES = 10
@@ -37,12 +39,11 @@ data class VoiceCommand(
             "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
         )
         private val MOMIR = Regex("^(momir|mo mir|momo)( vig)?( basic)?( x)?( equals| is| at| of)? (\\S+) $")
+        private val BACK_BEFORE = Regex("^(the )?(back|flip|other|transformed)( side| face)?( of)? ")
+        private val BACK_AFTER = Regex(" (back|flip|other|transformed|flipped)( side| face)? $")
         private val PT = Regex("(^| )(\\d+) ?(/|slash|by) ?(\\d+)(?= )")
-        private val COPY_PREFIXES = listOf(
-            Regex("^(the )?(jolly )?balloon( man)?( copy| copies)?( of)? ") to CopyRule.BALLOON,
-            Regex("^(preston( the vanisher)?( copy| copies)?|illusion (copy|copies))( of)? ") to CopyRule.PRESTON,
-            Regex("^(brenard( copy| copies)?|food golem( copy| copies)?|(food|golem) (copy|copies))( of)? ") to CopyRule.BRENARD,
-        )
+        // "<copy-maker> <creature>", e.g. "ratadrabik sheoldred" or "balloon copy of llanowar elves".
+        private val COPY_PREFIXES = CopyRule.ALL.mapNotNull { rule -> rule.spoken?.let { Regex("^($it)( of)? ") to rule } }
 
         /** Parse recognised speech; null when nothing is left to search for. */
         fun parse(spoken: String): VoiceCommand? {
@@ -54,6 +55,11 @@ data class VoiceCommand(
                 val mv = word.toIntOrNull() ?: NUMBERS.indexOf(word).takeIf { it >= 0 } ?: return null
                 return VoiceCommand(1, "", momir = mv.coerceIn(0, MAX_MANA_VALUE))
             }
+
+            // "back side of delver of secrets", "the back of X", "X back side", "X flipped".
+            var back = false
+            BACK_BEFORE.find(s)?.let { m -> back = true; s = s.substring(m.range.last + 1) }
+            BACK_AFTER.find(s)?.let { m -> back = true; s = s.removeRange(m.range) + " " }
 
             // "4/4", "4 slash 4" or "4 by 4" anywhere sets the power/toughness.
             var power: String? = null
@@ -77,7 +83,10 @@ data class VoiceCommand(
 
             takeCount()
             var rule: CopyRule? = null
+            // "chandra emblem" is an emblem search, not a copy of "emblem".
+            val saysEmblem = s.contains(Regex("\\bemblems? "))
             for ((prefix, r) in COPY_PREFIXES) {
+                if (saysEmblem) break
                 val match = prefix.find(s) ?: continue
                 // "balloon" or "food golem" on its own is a token search, not a copy of nothing.
                 if (s.substring(match.range.last + 1).isBlank()) break
@@ -97,7 +106,7 @@ data class VoiceCommand(
             // Card names are searched as said; token searches match Scryfall's singular names.
             val query = (if (rule == null && !emblem) words.map(::singular) else words).joinToString(" ")
             if (query.isBlank()) return null
-            return VoiceCommand(copies.coerceIn(1, MAX_COPIES), query, rule, emblem, power, toughness)
+            return VoiceCommand(copies.coerceIn(1, MAX_COPIES), query, rule, emblem, power, toughness, back = back)
         }
 
         /** "goblins" -> "goblin", "elves" -> "elf", "zombies" -> "zombie"; leaves "glass" and short words alone. */

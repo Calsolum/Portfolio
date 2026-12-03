@@ -14,7 +14,12 @@ data class Token(
     val setName: String = "",
     val thumbUrl: String? = null,
     val artUrl: String? = null,
+    /** The other side of a double-faced card or token (transform, modal, flip), or null. */
+    val back: Token? = null,
 ) {
+    /** This card with its other side up; the side that was up becomes [back]. */
+    fun flipped(): Token = back?.copy(back = copy(back = null)) ?: this
+
     val pt: String? get() = if (!power.isNullOrBlank() && !toughness.isNullOrBlank()) "$power/$toughness" else null
 
     /** Power or toughness set by an ability ("*", "X", "1+*"), so the real numbers are filled in before printing. */
@@ -37,13 +42,14 @@ data class Token(
         .put("set_name", setName)
         .put("thumb_url", thumbUrl ?: JSONObject.NULL)
         .put("art_url", artUrl ?: JSONObject.NULL)
+        .put("back", back?.toJson() ?: JSONObject.NULL)
 
     companion object {
         private val PLAIN_NUMBER = Regex("^-?\\d+$")
 
         fun isVariable(value: String?): Boolean = !value.isNullOrBlank() && !PLAIN_NUMBER.matches(value.trim())
 
-        fun fromJson(o: JSONObject) = Token(
+        fun fromJson(o: JSONObject): Token = Token(
             id = o.optStringOrNull("id"),
             name = o.optString("name"),
             typeLine = o.optString("type_line"),
@@ -54,6 +60,7 @@ data class Token(
             setName = o.optString("set_name"),
             thumbUrl = o.optStringOrNull("thumb_url"),
             artUrl = o.optStringOrNull("art_url"),
+            back = o.optJSONObject("back")?.let { fromJson(it) },
         )
     }
 }
