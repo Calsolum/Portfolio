@@ -54,6 +54,8 @@ class VoiceCommandTest {
         assertEquals(VoiceCommand(1, "grave titan", CopyRule.SCARAB_GOD), parse("scarab god grave titan"))
         assertEquals(VoiceCommand(1, "grave titan", CopyRule.NIGHTMARE_SHEPHERD), parse("nightmare shepherd grave titan"))
         assertEquals(VoiceCommand(1, "solemn simulacrum", CopyRule.HELM), parse("helm of the host solemn simulacrum"))
+        assertEquals(VoiceCommand(1, "llanowar elves", CopyRule.ZINNIA), parse("zinnia llanowar elves"))
+        assertEquals(VoiceCommand(2, "grizzly bears", CopyRule.ZINNIA), parse("two offspring copies of grizzly bears"))
     }
 
     @Test

@@ -14,6 +14,7 @@ object Niimbot {
     const val SET_DIMENSION = 0x13
     const val SET_QUANTITY = 0x15
     const val IMAGE_ROW = 0x85
+    const val EMPTY_ROWS = 0x84
     const val END_PAGE_PRINT = 0xE3
     const val GET_PRINT_STATUS = 0xA3
     const val END_PRINT = 0xF3
@@ -115,6 +116,60 @@ object Niimbot {
         val header = u16(y) + byteArrayOf((count shr 16).toByte(), (count shr 8).toByte(), count.toByte(), 1)
         return Packet(IMAGE_ROW, header + bits)
     }
+
+    /**
+     * The whole label as packets, the way niimbluelib (the open-source NIIMBOT library) sends
+     * to a B1: a run of blank rows is one EMPTY_ROWS packet (`y | count`), and identical rows
+     * in a row are one IMAGE_ROW with its repeat byte set. Rows are otherwise the same 0x85
+     * packets the Pi sends. Runs stop at 255, the most one byte can count.
+     */
+    fun encodeImage(black: BooleanArray, width: Int, height: Int): List<RowPacket> {
+        val bytesPerRow = (width + 7) / 8
+        val out = mutableListOf<RowPacket>()
+        var runStart = 0
+        var runBits: ByteArray? = null
+        var runCount = 0
+        var runBlack = 0
+        fun flush() {
+            val bits = runBits ?: return
+            val packet = if (runBlack == 0) {
+                Packet(EMPTY_ROWS, u16(runStart) + byteArrayOf(runCount.toByte()))
+            } else {
+                Packet(IMAGE_ROW, u16(runStart) + byteArrayOf((runBlack shr 16).toByte(), (runBlack shr 8).toByte(), runBlack.toByte(), runCount.toByte()) + bits)
+            }
+            out += RowPacket(runStart, runCount, packet)
+            runBits = null
+        }
+        for (y in 0 until height) {
+            val bits = ByteArray(bytesPerRow)
+            var count = 0
+            val offset = y * width
+            for (x in 0 until width) {
+                if (black[offset + x]) {
+                    count++
+                    bits[x / 8] = (bits[x / 8].toInt() or (0x80 ushr (x % 8))).toByte()
+                }
+            }
+            val prev = runBits
+            if (prev != null && runCount < 255 && prev.contentEquals(bits)) {
+                runCount++
+            } else {
+                flush()
+                runStart = y
+                runBits = bits
+                runCount = 1
+                runBlack = count
+            }
+        }
+        flush()
+        return out
+    }
+
+    /** A packet and the rows it prints, so pacing and the print log can count rows. */
+    class RowPacket(val firstRow: Int, val rows: Int, val packet: Packet)
+
+    /** niimbluelib's gap between packets for a B1. */
+    const val PACKET_INTERVAL_MS = 10L
 
     /** Milliseconds the Pi waits after each row so the printer's buffer keeps up (40 ms at 640 px). */
     fun rowDelayMs(width: Int): Long = maxOf(10L, ((width + 7) / 8) * 1000L / 2000L)
