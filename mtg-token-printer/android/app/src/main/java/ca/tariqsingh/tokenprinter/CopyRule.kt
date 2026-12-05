@@ -419,9 +419,24 @@ data class CopyRule(
             spoken = "(ember island( production)?|hero (copy|copies))( copy| copies)?",
         )
 
+        /**
+         * Zinnia, Valley's Voice: "Creature spells you cast gain offspring {2}" — offspring makes
+         * "a 1/1 token copy of it" when the creature enters. Only the P/T changes. Cards with
+         * offspring of their own make the same token.
+         */
+        val ZINNIA = CopyRule(
+            key = "zinnia",
+            power = "1",
+            toughness = "1",
+            name = "Zinnia, Valley's Voice",
+            alsoFrom = listOf("Offspring"),
+            summary = "Offspring: a 1/1 copy of the creature.",
+            spoken = "(zinnia( valley'?s? voice)?|offspring)( copy| copies)?",
+        )
+
         /** Every copy-maker in the Copies tab: the ones asked for first, then the most played. */
         val ALL = listOf(
-            BALLOON, BRENARD, PRESTON, RATADRABIK,
+            BALLOON, BRENARD, PRESTON, RATADRABIK, ZINNIA,
             KIKI_JIKI, TWINFLAME, FELDON, HELM, NOT_LEGENDARY, SCARAB_GOD, NIGHTMARE_SHEPHERD, HOFRI,
             MYRKUL, KAYA, ECHOING_ASSAULT, ELECTRODUPLICATE, WILL_OF_THE_TEMUR, CROAKING_COUNTERPART,
             SAURON, GRIST, ARDYN, SHELOB, EMBER_ISLAND,

@@ -17,6 +17,11 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("bubble_enabled", false)
         set(value) = prefs.edit().putBoolean("bubble_enabled", value).apply()
 
+    /** How fast rows go to the printer: [PACE_FAST] (niimbluelib's, the default) or [PACE_PI] (the Pi's 40 ms a row). */
+    var printPace: String
+        get() = prefs.getString("print_pace", PACE_FAST) ?: PACE_FAST
+        set(value) = prefs.edit().putString("print_pace", value).apply()
+
     /** Row timings from the last print (Settings → Print log), to show where a pause came from. */
     var printLog: String?
         get() = prefs.getString("print_log", null)
@@ -58,6 +63,8 @@ class Prefs(context: Context) {
         if (id != null) id == other.id else other.id == null && name == other.name && typeLine == other.typeLine
 
     companion object {
+        const val PACE_FAST = "fast"
+        const val PACE_PI = "pi"
         const val MAX_RECENT = 12
     }
 }

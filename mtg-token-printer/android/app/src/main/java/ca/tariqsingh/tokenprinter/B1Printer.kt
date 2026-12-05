@@ -103,7 +103,11 @@ class B1Printer(private val context: Context, private val prefs: Prefs) {
     }
 
     private fun onNotify(value: ByteArray) {
-        synchronized(parser) { parser.feed(value) }.forEach { replies.trySend(it) }
+        synchronized(parser) { parser.feed(value) }.forEach {
+            // Anything the printer says while rows are going out goes in the print log.
+            log?.printerSaid(it.type, it.data, SystemClock.elapsedRealtime())
+            replies.trySend(it)
+        }
     }
 
     /** Print `black` (`Niimbot.PRINT_WIDTH` wide) as `copies` labels; `progress` gets 0..1 on the main thread. */
@@ -133,23 +137,34 @@ class B1Printer(private val context: Context, private val prefs: Prefs) {
             command(Niimbot.setDimension(height, width, copies))
             command(Niimbot.setQuantity(copies))
 
-            // Keep one row every 40 ms, like the Pi. The wait counts from when the row
-            // started sending, so a slow write doesn't add to it; falling behind lets
-            // the printer run dry mid-label and leaves a line where it paused.
-            val pause = Niimbot.rowDelayMs(width)
-            val log = PrintLog(height, pause)
+            // Every packet is built before the first one goes out, so nothing but sending
+            // happens while the printer is waiting for rows.
+            val fast = prefs.printPace != Prefs.PACE_PI
+            val packets = if (fast) {
+                Niimbot.encodeImage(black, width, height)
+            } else {
+                (0 until height).map { Niimbot.RowPacket(it, 1, Niimbot.imageRow(it, black, width)) }
+            }.map { it to it.packet.toBytes() }
+
+            // Fast (the default) sends a packet every 10 ms like niimbluelib, so the printer's
+            // buffer stays ahead of the print head. The Pi's pace (one row every 40 ms) is
+            // slower than the B1 prints: it fills its buffer, prints faster than rows arrive,
+            // runs dry partway down every label, and stops until it has enough again, which
+            // leaves the crease. Settings keeps the Pi's pace as a fallback.
+            val pause = if (fast) Niimbot.PACKET_INTERVAL_MS else Niimbot.rowDelayMs(width)
+            val log = PrintLog(packets.size, height, pause, if (fast) "fast (10 ms per packet, blank rows packed)" else "Pi pace (40 ms per row)")
             this.log = log
             var next = SystemClock.elapsedRealtime()
             var writeMs = 0L
-            for (y in 0 until height) {
+            packets.forEachIndexed { i, (row, bytes) ->
                 val sendAt = SystemClock.elapsedRealtime()
-                log.row(y, sendAt, writeMs)
-                write(Niimbot.imageRow(y, black, width).toBytes())
+                log.packet(i, row.firstRow, sendAt, writeMs)
+                write(bytes)
                 writeMs = SystemClock.elapsedRealtime() - sendAt
                 next += pause
                 val wait = next - SystemClock.elapsedRealtime()
                 if (wait > 0) delay(wait) else next = SystemClock.elapsedRealtime()
-                if (y % 20 == 0) progress("Printing…", y.toFloat() / height)
+                if (i % 10 == 0) progress("Printing…", (row.firstRow + row.rows).toFloat() / height)
             }
         } catch (e: ApiException) {
             disconnect()
@@ -178,6 +193,7 @@ class B1Printer(private val context: Context, private val prefs: Prefs) {
         disconnect()
     }
 
+    @Volatile
     private var log: PrintLog? = null
 
     private fun saveLog(result: String) {

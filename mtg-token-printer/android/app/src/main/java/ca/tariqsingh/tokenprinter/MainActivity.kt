@@ -862,6 +862,16 @@ private fun PrintLogSection(prefs: Prefs) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     val log = remember(open) { prefs.printLog }
+    var pace by remember { mutableStateOf(prefs.printPace) }
+    Text("Print speed", style = MaterialTheme.typography.titleSmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = pace == Prefs.PACE_FAST, onClick = { pace = Prefs.PACE_FAST; prefs.printPace = pace }, label = { Text("Fast (default)") })
+        FilterChip(selected = pace == Prefs.PACE_PI, onClick = { pace = Prefs.PACE_PI; prefs.printPace = pace }, label = { Text("Pi pace (old)") })
+    }
+    Text(
+        "Fast keeps the printer ahead so it doesn't stop partway. If labels come out with missing rows, try Pi pace and send the print log.",
+        style = MaterialTheme.typography.bodySmall,
+    )
     TextButton(onClick = { open = !open }) { Text(if (open) "Hide print log" else "Print log") }
     if (open) {
         Text(log ?: "Nothing printed yet.", style = MaterialTheme.typography.bodySmall)

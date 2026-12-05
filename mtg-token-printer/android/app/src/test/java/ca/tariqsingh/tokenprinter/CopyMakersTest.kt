@@ -25,6 +25,7 @@ class CopyMakersTest {
     }
 
     @Test fun ratadrabik() = check(CopyRule.RATADRABIK, "Token Creature — Phyrexian Praetor Zombie", "2/2", "(Black in addition to its other colors.)")
+    @Test fun zinnia() = check(CopyRule.ZINNIA, "Legendary Token Creature — Phyrexian Praetor", "1/1")
     @Test fun kikiJiki() = check(CopyRule.KIKI_JIKI, "Legendary Token Creature — Phyrexian Praetor", "4/5", "(Sacrifice it at the beginning of the next end step.)")
     @Test fun twinflame() = check(CopyRule.TWINFLAME, "Legendary Token Creature — Phyrexian Praetor", "4/5", "(Exile it at the beginning of the next end step.)")
     @Test fun feldon() = check(CopyRule.FELDON, "Legendary Token Artifact Creature — Phyrexian Praetor", "4/5")
