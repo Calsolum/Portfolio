@@ -61,4 +61,42 @@ class CopyMakersTest {
         }
         assertNull(CopyRule.byKey("nope"))
     }
+
+    private val altar = Token(id = "a", name = "Ashnod's Altar", typeLine = "Artifact", text = "Sacrifice a creature: Add {C}{C}.")
+
+    private fun checkAltar(rule: CopyRule, typeLine: String, pt: String?, text: String) {
+        val copy = rule.copy(altar)
+        assertEquals(rule.name, typeLine, copy.typeLine)
+        assertEquals(rule.name, pt, copy.pt)
+        assertEquals(rule.name, text, copy.text)
+        assertEquals("Ashnod's Altar", copy.name)
+    }
+
+    @Test fun tokenCopyOfAnArtifactHasNoPt() = checkAltar(CopyRule.TOKEN_COPY, "Token Artifact", null, "Sacrifice a creature: Add {C}{C}.")
+    @Test fun mirrorworks() = checkAltar(CopyRule.MIRRORWORKS, "Token Artifact", null, "Sacrifice a creature: Add {C}{C}.")
+    @Test fun saheeliRai() = checkAltar(CopyRule.SAHEELI_RAI, "Token Artifact", null, "Haste\nSacrifice a creature: Add {C}{C}.\n(Exile it at the beginning of the next end step.)")
+    @Test fun saheeliGifted() = checkAltar(CopyRule.SAHEELI_GIFTED, "Token Artifact", null, "Haste\nSacrifice a creature: Add {C}{C}.\n(Exile it at the beginning of the next end step.)")
+    @Test fun molten() = checkAltar(CopyRule.MOLTEN, "Token Artifact", null, "Haste\nSacrifice a creature: Add {C}{C}.\n(Sacrifice it at the beginning of the next end step.)")
+    @Test fun saheeliRadiant() = checkAltar(CopyRule.SAHEELI_RADIANT, "Token Artifact Creature", "5/5", "Haste\nSacrifice a creature: Add {C}{C}.\n(Sacrifice it at the beginning of the next end step.)")
+    @Test fun urza() = checkAltar(CopyRule.URZA, "Token Artifact Creature — Soldier", "1/1", "Sacrifice a creature: Add {C}{C}.\n(Gets +2/+2 while you control Urza, Prince of Kroog.)")
+    @Test fun vesuvan() = check(CopyRule.VESUVAN, "Token Creature — Phyrexian Praetor", "4/5")
+    @Test fun saheeliRadiantOnALegendaryEquipment() =
+        assertEquals("Legendary Token Artifact Creature — Equipment", CopyRule.SAHEELI_RADIANT.typeLine("Legendary Artifact — Equipment"))
+
+    @Test
+    fun eachMakerSearchesWhatItCanCopy() {
+        assertEquals(CopyRule.CREATURES, CopyRule.HELM.targets)
+        assertEquals(CopyRule.CREATURES, CopyRule.FELDON.targets)
+        assertEquals(CopyRule.ARTIFACTS, CopyRule.MIRRORWORKS.targets)
+        assertEquals(CopyRule.ARTIFACTS, CopyRule.URZA.targets)
+        assertEquals(CopyRule.ARTIFACTS_OR_CREATURES, CopyRule.SAHEELI_RAI.targets)
+        assertEquals(CopyRule.ARTIFACTS_OR_CREATURES, CopyRule.MOLTEN.targets)
+        assertEquals(CopyRule.PERMANENTS, CopyRule.TOKEN_COPY.targets)
+        assertEquals(CopyRule.PERMANENTS, CopyRule.WILL_OF_THE_TEMUR.targets)
+        assertEquals(CopyRule.CREATURES_OR_ENCHANTMENTS, CopyRule.KAYA.targets)
+        assertEquals("Ashnod's Altar", CopyRule.MIRRORWORKS.example)
+        assertEquals("Llanowar Elves", CopyRule.BALLOON.example)
+        assertEquals("Mythos of Illuna", CopyRule.TOKEN_COPY.artCard)
+        assertEquals("Mirrorworks", CopyRule.MIRRORWORKS.artCard)
+    }
 }

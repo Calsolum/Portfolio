@@ -14,7 +14,8 @@ class VoiceCommandTest {
         assertEquals(VoiceCommand(3, "zombie"), parse("3 zombie tokens"))
         assertEquals(VoiceCommand(1, "elf warrior"), parse("an elf warrior"))
         assertEquals(VoiceCommand(4, "wolf"), parse("Print four wolves."))
-        assertEquals(VoiceCommand(2, "clue"), parse("make me 2 copies of clues"))
+        // A plain copy: the bubble tries tokens first, so this still finds Clue tokens.
+        assertEquals(VoiceCommand(2, "clues", CopyRule.TOKEN_COPY), parse("make me 2 copies of clues"))
     }
 
     @Test
@@ -138,5 +139,26 @@ class VoiceCommandTest {
         assertEquals("dwarf", VoiceCommand.singular("dwarves"))
         assertEquals("glass", VoiceCommand.singular("glass"))
         assertEquals("ox", VoiceCommand.singular("ox"))
+    }
+
+    @Test
+    fun artifactCopies() {
+        val altar = "ashnod's altar"
+        assertEquals(VoiceCommand(1, altar, CopyRule.TOKEN_COPY), parse("copy of Ashnod's Altar"))
+        assertEquals(VoiceCommand(1, altar, CopyRule.TOKEN_COPY), parse("make a token copy of ashnod's altar"))
+        assertEquals(VoiceCommand(2, altar, CopyRule.TOKEN_COPY), parse("two copies of ashnod's altar"))
+        assertEquals(VoiceCommand(1, altar, CopyRule.MIRRORWORKS), parse("mirrorworks ashnod's altar"))
+        assertEquals(VoiceCommand(1, altar, CopyRule.MIRRORWORKS), parse("mirror works copy of ashnod's altar"))
+        assertEquals(VoiceCommand(1, altar, CopyRule.SAHEELI_RAI), parse("saheeli rai ashnod's altar"))
+        assertEquals(VoiceCommand(1, altar, CopyRule.SAHEELI_RAI), parse("saheeli copy of ashnod's altar"))
+        assertEquals(VoiceCommand(1, altar, CopyRule.SAHEELI_GIFTED), parse("saheeli the gifted ashnod's altar"))
+        assertEquals(VoiceCommand(1, altar, CopyRule.MOLTEN), parse("molten duplication ashnod's altar"))
+        assertEquals(VoiceCommand(1, altar, CopyRule.SAHEELI_RADIANT), parse("saheeli radiant creator ashnod's altar"))
+        assertEquals(VoiceCommand(1, altar, CopyRule.URZA), parse("urza ashnod's altar"))
+        assertEquals(VoiceCommand(1, altar, CopyRule.VESUVAN), parse("vesuvan duplimancy ashnod's altar"))
+        // A copy-maker after "copy of" still wins.
+        assertEquals(VoiceCommand(1, "llanowar elves", CopyRule.BALLOON), parse("copy of balloon llanowar elves"))
+        // "Copy" alone is a token search.
+        assertEquals(VoiceCommand(1, "copy"), parse("copy"))
     }
 }

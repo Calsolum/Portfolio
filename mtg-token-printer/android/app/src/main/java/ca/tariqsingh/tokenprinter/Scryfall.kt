@@ -30,9 +30,9 @@ class Scryfall(private val cacheDir: File) {
     /** Planeswalker emblems ("Elspeth, Sun's Champion Emblem"); Scryfall keeps them apart from tokens. */
     suspend fun searchEmblems(query: String): List<Token> = find("t:emblem ($query)", "unique=art&order=released&dir=desc")
 
-    /** Creature cards, one printing each, most-played first: what token copies start from. */
-    suspend fun searchCreatures(query: String): List<Token> =
-        find("${CopyRule.TARGETS} -is:digital ($query)", "unique=cards&order=edhrec")
+    /** Cards [rule] can copy (creatures, artifacts, any permanent), one printing each, most-played first. */
+    suspend fun searchCopyTargets(rule: CopyRule, query: String): List<Token> =
+        find("${rule.targets} -is:digital ($query)", "unique=cards&order=edhrec")
 
     /** One random card matching [query], or null when none does. */
     suspend fun random(query: String): Token? = withContext(Dispatchers.IO) {
