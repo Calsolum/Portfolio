@@ -1,8 +1,8 @@
 package ca.tariqsingh.tokenprinter
 
 /**
- * A card that makes a token copy of a creature "except" for some changes.
- * [copy] applies those changes to the creature: same name, art and abilities,
+ * A card that makes a token copy of a creature, artifact or other permanent "except" for
+ * some changes. [copy] applies those changes to the card: same name, art and abilities,
  * the card's power/toughness, its extra types and abilities, and a reminder
  * line for whatever isn't printed on the token itself (colour, when it leaves).
  *
@@ -39,7 +39,16 @@ data class CopyRule(
     val summary: String = "",
     /** What to say to the bubble before a creature's name: a regex, e.g. "ratadrabik( of urborg)?". */
     val spoken: String? = null,
+    /** What it can copy, as a Scryfall query: most copy only creatures. */
+    val targets: String = CREATURES,
+    /** [targets] in words, for the search box and the bubble: "creatures", "artifacts", "permanents". */
+    val targetNoun: String = "creatures",
+    /** The card whose art is the icon: [name], unless that isn't a card ("Token copy"). */
+    val artCard: String = name,
 ) {
+    /** A card to suggest in the search box. */
+    val example: String get() = if (targets == CREATURES || targets == CREATURES_OR_ENCHANTMENTS) "Llanowar Elves" else "Ashnod's Altar"
+
     /** The token copy of [card]; a double-faced creature's other side is copied the same way, so either can be printed. */
     fun copy(card: Token): Token = copyFace(card).copy(back = card.back?.let { copyFace(it) })
 
@@ -80,8 +89,12 @@ data class CopyRule(
         keywords.isNotEmpty() && line.split(",").all { part -> keywords.any { it.equals(part.trim(), ignoreCase = true) } }
 
     companion object {
-        /** Scryfall query for the creatures these cards copy. */
-        const val TARGETS = "t:creature"
+        /** Scryfall queries for what a copy-maker can copy. */
+        const val CREATURES = "t:creature"
+        const val ARTIFACTS = "t:artifact"
+        const val ARTIFACTS_OR_CREATURES = "(t:artifact or t:creature)"
+        const val CREATURES_OR_ENCHANTMENTS = "(t:creature or (t:enchantment -t:aura))"
+        const val PERMANENTS = "is:permanent"
 
         private val SUPERTYPES = setOf("Legendary", "Snow", "Basic", "World")
 
@@ -190,7 +203,7 @@ data class CopyRule(
         )
 
         /**
-         * Feldon of the Third Path, Molten Duplication, Saheeli, the Sun's Brilliance: "...except
+         * Feldon of the Third Path: "...a copy of target creature card in your graveyard, except
          * it's an artifact in addition to its other types. It gains haste. Sacrifice it at the
          * beginning of the next end step."
          */
@@ -202,9 +215,8 @@ data class CopyRule(
             keywords = listOf("haste"),
             reminder = SACRIFICE_AT_END,
             name = "Feldon of the Third Path",
-            alsoFrom = listOf("Molten Duplication", "Saheeli, the Sun's Brilliance"),
             summary = "An artifact in addition to its other types, with haste, sacrificed at the next end step.",
-            spoken = "(feldon( of the third path)?|molten duplication|saheeli)( copy| copies)?",
+            spoken = "feldon( of the third path)?( copy| copies)?",
         )
 
         /** Helm of the Host: "...a copy of equipped creature, except the token isn't legendary. That token gains haste." */
@@ -219,16 +231,16 @@ data class CopyRule(
             spoken = "helm( of the host)?( copy| copies)?",
         )
 
-        /** Impostor Syndrome, Quantum Misalignment, Multiversal Recruitment, Vesuvan Duplimancy: "...except it isn't legendary." */
+        /** Impostor Syndrome, Quantum Misalignment, Multiversal Recruitment: "...a copy of [a creature], except it isn't legendary." */
         val NOT_LEGENDARY = CopyRule(
             key = "nonlegendary",
             power = null,
             toughness = null,
             notLegendary = true,
             name = "Impostor Syndrome",
-            alsoFrom = listOf("Quantum Misalignment", "Multiversal Recruitment", "Vesuvan Duplimancy"),
+            alsoFrom = listOf("Quantum Misalignment", "Multiversal Recruitment"),
             summary = "The creature, just not legendary.",
-            spoken = "(impostor syndrome|imposter syndrome|quantum misalignment|vesuvan duplimancy|non ?legendary (copy|copies))( copy| copies)?",
+            spoken = "(impostor syndrome|imposter syndrome|quantum misalignment|multiversal recruitment|non ?legendary (copy|copies))( copy| copies)?",
         )
 
         /**
@@ -283,7 +295,7 @@ data class CopyRule(
             spoken = "(myrkul|mirkul|mir cool)( lord of bones)?( copy| copies)?",
         )
 
-        /** Kaya, Intangible Slayer: "...except it's a 1/1 white Spirit creature with flying in addition to its other types." */
+        /** Kaya, Intangible Slayer (−3, "target creature or enchantment", not an Aura): "...except it's a 1/1 white Spirit creature with flying in addition to its other types." */
         val KAYA = CopyRule(
             key = "kaya",
             power = "1",
@@ -295,6 +307,8 @@ data class CopyRule(
             name = "Kaya, Intangible Slayer",
             summary = "A 1/1 white Spirit with flying in addition to its other types.",
             spoken = "kaya( intangible slayer)?( copy| copies)?",
+            targets = CREATURES_OR_ENCHANTMENTS,
+            targetNoun = "creatures or enchantments",
         )
 
         /** Echoing Assault: "...except it's 1/1. The token enters tapped and attacking that player. Sacrifice it at the beginning of the next end step." */
@@ -321,7 +335,7 @@ data class CopyRule(
             spoken = "(electro ?duplicate|chandra( flameshaper)?)( copy| copies)?",
         )
 
-        /** Will of the Temur: "...except it's a 4/4 Dragon creature with flying in addition to its other types." */
+        /** Will of the Temur: "...a copy of target permanent, except it's a 4/4 Dragon creature with flying in addition to its other types." */
         val WILL_OF_THE_TEMUR = CopyRule(
             key = "temur",
             power = "4",
@@ -332,6 +346,8 @@ data class CopyRule(
             name = "Will of the Temur",
             summary = "A 4/4 Dragon with flying in addition to its other types.",
             spoken = "(will of the temur|temur|dragon (copy|copies))( copy| copies)?",
+            targets = PERMANENTS,
+            targetNoun = "permanents",
         )
 
         /** Croaking Counterpart: "...except it's a 1/1 green Frog." */
@@ -434,9 +450,151 @@ data class CopyRule(
             spoken = "(zinnia( valley'?s? voice)?|offspring)( copy| copies)?",
         )
 
+        /**
+         * A plain token copy: the permanent exactly, as a token. Mythos of Illuna ("a copy of target
+         * permanent"), Replication Technique, Fractured Identity and Stolen Identity make it. The
+         * bubble's "copy of ashnod's altar" makes one.
+         */
+        val TOKEN_COPY = CopyRule(
+            key = "copy",
+            power = null,
+            toughness = null,
+            name = "Token copy",
+            alsoFrom = listOf("Mythos of Illuna", "Replication Technique", "Fractured Identity", "Stolen Identity"),
+            summary = "An exact copy of any permanent, as a token.",
+            spoken = "(mythos( of illuna)?|replication technique|fractured identity|stolen identity)( copy| copies)?",
+            targets = PERMANENTS,
+            targetNoun = "permanents",
+            artCard = "Mythos of Illuna",
+        )
+
+        /**
+         * Mirrorworks: "...create a token that's a copy of that artifact." Prototype Portal ("a copy
+         * of the exiled card", an artifact) and Mechanized Production ("a copy of enchanted
+         * artifact") make the same exact copy.
+         */
+        val MIRRORWORKS = CopyRule(
+            key = "mirrorworks",
+            power = null,
+            toughness = null,
+            name = "Mirrorworks",
+            alsoFrom = listOf("Prototype Portal", "Mechanized Production"),
+            summary = "An exact copy of the artifact.",
+            spoken = "(mirror ?works|prototype portal|mechanized production)( copy| copies)?",
+            targets = ARTIFACTS,
+            targetNoun = "artifacts",
+        )
+
+        /**
+         * Saheeli Rai (−2): "Create a token that's a copy of target artifact or creature you control,
+         * except it's an artifact in addition to its other types. That token gains haste. Exile it
+         * at the beginning of the next end step."
+         */
+        val SAHEELI_RAI = CopyRule(
+            key = "saheelirai",
+            power = null,
+            toughness = null,
+            addTypes = listOf("Artifact"),
+            keywords = listOf("haste"),
+            reminder = EXILE_AT_END,
+            name = "Saheeli Rai",
+            summary = "An artifact in addition to its other types, with haste, exiled at the next end step.",
+            spoken = "saheeli( rai| ray)?(?! the| radiant)( copy| copies)?",
+            targets = ARTIFACTS_OR_CREATURES,
+            targetNoun = "artifacts or creatures",
+        )
+
+        /**
+         * Saheeli, the Gifted (−7): "For each artifact you control, create a token that's a copy of
+         * it. Those tokens gain haste. Exile those tokens at the beginning of the next end step."
+         * Cogwork Assembler: "...a copy of target artifact. That token gains haste. Exile it at the
+         * beginning of the next end step."
+         */
+        val SAHEELI_GIFTED = CopyRule(
+            key = "saheeligifted",
+            power = null,
+            toughness = null,
+            keywords = listOf("haste"),
+            reminder = EXILE_AT_END,
+            name = "Saheeli, the Gifted",
+            alsoFrom = listOf("Cogwork Assembler"),
+            summary = "The artifact with haste, exiled at the next end step.",
+            spoken = "(saheeli the gifted|cogwork assembler)( copy| copies)?",
+            targets = ARTIFACTS,
+            targetNoun = "artifacts",
+        )
+
+        /**
+         * Molten Duplication, Saheeli, the Sun's Brilliance: "...a copy of target artifact or creature
+         * you control, except it's an artifact in addition to its other types. It gains haste.
+         * Sacrifice it at the beginning of the next end step."
+         */
+        val MOLTEN = CopyRule(
+            key = "molten",
+            power = null,
+            toughness = null,
+            addTypes = listOf("Artifact"),
+            keywords = listOf("haste"),
+            reminder = SACRIFICE_AT_END,
+            name = "Molten Duplication",
+            alsoFrom = listOf("Saheeli, the Sun's Brilliance"),
+            summary = "An artifact in addition to its other types, with haste, sacrificed at the next end step.",
+            spoken = "(molten duplication|saheeli the suns? brilliance)( copy| copies)?",
+            targets = ARTIFACTS_OR_CREATURES,
+            targetNoun = "artifacts or creatures",
+        )
+
+        /**
+         * Saheeli, Radiant Creator: "...a copy of target permanent you control, except it's a 5/5
+         * artifact creature in addition to its other types and has haste. Sacrifice it at the
+         * beginning of the next end step."
+         */
+        val SAHEELI_RADIANT = CopyRule(
+            key = "saheeliradiant",
+            power = "5",
+            toughness = "5",
+            addTypes = listOf("Artifact", "Creature"),
+            keywords = listOf("haste"),
+            reminder = SACRIFICE_AT_END,
+            name = "Saheeli, Radiant Creator",
+            summary = "A 5/5 artifact creature in addition to its other types, with haste, sacrificed at the next end step.",
+            spoken = "saheeli radiant( creator)?( copy| copies)?",
+            targets = PERMANENTS,
+            targetNoun = "permanents",
+        )
+
+        /** Urza, Prince of Kroog: "...a copy of target artifact you control, except it's a 1/1 Soldier creature in addition to its other types." */
+        val URZA = CopyRule(
+            key = "urza",
+            power = "1",
+            toughness = "1",
+            addTypes = listOf("Creature"),
+            addSubtypes = listOf("Soldier"),
+            reminder = "Gets +2/+2 while you control Urza, Prince of Kroog.",
+            name = "Urza, Prince of Kroog",
+            summary = "A 1/1 Soldier creature in addition to its other types.",
+            spoken = "(urza( prince of kroog)?|soldier (copy|copies))( copy| copies)?",
+            targets = ARTIFACTS,
+            targetNoun = "artifacts",
+        )
+
+        /** Vesuvan Duplimancy: "...a copy of that artifact or creature, except it's not legendary." */
+        val VESUVAN = CopyRule(
+            key = "vesuvan",
+            power = null,
+            toughness = null,
+            notLegendary = true,
+            name = "Vesuvan Duplimancy",
+            summary = "The artifact or creature, just not legendary.",
+            spoken = "vesuvan( duplimancy)?( copy| copies)?",
+            targets = ARTIFACTS_OR_CREATURES,
+            targetNoun = "artifacts or creatures",
+        )
+
         /** Every copy-maker in the Copies tab: the ones asked for first, then the most played. */
         val ALL = listOf(
             BALLOON, BRENARD, PRESTON, RATADRABIK, ZINNIA,
+            TOKEN_COPY, MIRRORWORKS, SAHEELI_RAI, SAHEELI_GIFTED, MOLTEN, SAHEELI_RADIANT, URZA, VESUVAN,
             KIKI_JIKI, TWINFLAME, FELDON, HELM, NOT_LEGENDARY, SCARAB_GOD, NIGHTMARE_SHEPHERD, HOFRI,
             MYRKUL, KAYA, ECHOING_ASSAULT, ELECTRODUPLICATE, WILL_OF_THE_TEMUR, CROAKING_COUNTERPART,
             SAURON, GRIST, ARDYN, SHELOB, EMBER_ISLAND,

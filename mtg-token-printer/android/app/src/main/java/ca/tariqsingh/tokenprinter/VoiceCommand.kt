@@ -11,6 +11,8 @@ package ca.tariqsingh.tokenprinter
  * "preston llanowar elves" -> 1 x Preston (0/1 white Illusion) copy of "llanowar elves"
  * "two 4/4 oozes" -> 2 x token search "ooze", printed as 4/4
  * "momir 3" -> a random creature with mana value 3 (Momir Basic)
+ * "copy of ashnod's altar" -> a plain token copy of "ashnod's altar" (the bubble tries tokens first: a copy of a Clue is a Clue)
+ * "mirrorworks ashnod's altar" -> a Mirrorworks copy of the artifact "ashnod's altar"
  */
 data class VoiceCommand(
     val copies: Int,
@@ -52,6 +54,7 @@ data class VoiceCommand(
         private val BACK_AFTER = Regex(" (back|flip|other|transformed|flipped)( side| face)? $")
         private val PT = Regex("(^| )(\\d+) ?(/|slash|by) ?(\\d+)(?= )")
         // "<copy-maker> <creature>", e.g. "ratadrabik sheoldred" or "balloon copy of llanowar elves".
+        private val PLAIN_COPY = Regex("^(an? )?(exact )?(copy|copies)( of)? ")
         private val COPY_PREFIXES = CopyRule.ALL.mapNotNull { rule -> rule.spoken?.let { Regex("^($it)( of)? ") to rule } }
 
         /** Parse recognised speech; null when nothing is left to search for. */
@@ -90,7 +93,7 @@ data class VoiceCommand(
                 // "to"/"for" only count when more follows ("two goblins", not "for" alone).
                 if (n != null && s.length > word.length + 1) {
                     copies = n
-                    s = s.substringAfter(" ").replace(Regex("^(x |times |copies of |copy of )"), "")
+                    s = s.substringAfter(" ").replace(Regex("^(x |times )"), "")
                 }
             }
 
@@ -98,6 +101,14 @@ data class VoiceCommand(
             var rule: CopyRule? = null
             // "chandra emblem" is an emblem search, not a copy of "emblem".
             val saysEmblem = s.contains(Regex("\\bemblems? "))
+            // "copy of ashnod's altar", "two copies of clues": a plain token copy, unless a copy-maker follows.
+            var plainCopy = false
+            if (!saysEmblem) PLAIN_COPY.find(s)?.let { m ->
+                if (s.substring(m.range.last + 1).isNotBlank()) {
+                    plainCopy = true
+                    s = s.substring(m.range.last + 1)
+                }
+            }
             for ((prefix, r) in COPY_PREFIXES) {
                 if (saysEmblem) break
                 val match = prefix.find(s) ?: continue
@@ -107,6 +118,7 @@ data class VoiceCommand(
                 s = s.substring(match.range.last + 1)
                 break
             }
+            if (rule == null && plainCopy) rule = CopyRule.TOKEN_COPY
             if (rule != null) takeCount()
 
             var words = s.trim().split(" ").filter { it.isNotEmpty() }

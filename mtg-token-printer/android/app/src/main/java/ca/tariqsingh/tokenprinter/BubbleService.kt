@@ -287,16 +287,24 @@ class BubbleService : Service() {
         command.turn?.let { return turn(it) }
         command.momir?.let { return momir(it) }
         work = scope.launch {
+            var command = command
             val what = when {
                 command.emblem -> "emblems"
-                command.rule != null -> "creatures"
+                command.rule != null -> command.rule!!.targetNoun
                 else -> "tokens"
             }
             card().message("Looking up \"${command.query}\"…")
             val found = try {
+                val rule = command.rule
                 when {
                     command.emblem -> deps.scryfall.searchEmblems(command.query)
-                    command.rule != null -> deps.scryfall.searchCreatures(command.query)
+                    // "Two copies of clues": a copy of a token is that token, so tokens come first.
+                    rule == CopyRule.TOKEN_COPY -> {
+                        val tokens = deps.scryfall.search(command.query.split(" ").joinToString(" ", transform = VoiceCommand::singular))
+                        if (tokens.isNotEmpty()) tokens.also { command = command.copy(rule = null) }
+                        else deps.scryfall.searchCopyTargets(rule, command.query)
+                    }
+                    rule != null -> deps.scryfall.searchCopyTargets(rule, command.query)
                     else -> deps.scryfall.search(command.query)
                 }
             } catch (e: ApiException) {

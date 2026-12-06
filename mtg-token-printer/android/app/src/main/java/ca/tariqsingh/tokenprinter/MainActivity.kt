@@ -437,14 +437,14 @@ private fun EmblemTab(deps: Deps, open: (Token) -> Unit) = CardSearch(
     open = open,
 )
 
-/** Pick any creature and the label is the token copy `rule` makes of it. */
+/** Pick a creature, artifact or other permanent the copy-maker can copy; the label is the token copy `rule` makes of it. */
 @Composable
 private fun CopiesTab(deps: Deps, open: (Token) -> Unit) {
     var rule by remember { mutableStateOf(CopyRule.byKey(deps.prefs.copyMaker)) }
     // Pick from the grid first; after that the tab opens on the last copy-maker, with Change to pick again.
     var picking by rememberSaveable { mutableStateOf(rule == null) }
     val art by produceState(emptyMap<String, String>()) {
-        value = runCatching { deps.scryfall.artCrops(CopyRule.ALL.map { it.name }) }.getOrDefault(emptyMap())
+        value = runCatching { deps.scryfall.artCrops(CopyRule.ALL.map { it.artCard }) }.getOrDefault(emptyMap())
     }
     val current = rule
     if (picking || current == null) {
@@ -460,7 +460,7 @@ private fun CopiesTab(deps: Deps, open: (Token) -> Unit) {
             Modifier.fillMaxWidth().clickable { picking = true }.padding(start = 16.dp, end = 8.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CopyMakerIcon(art[current.name], Modifier.size(56.dp))
+            CopyMakerIcon(art[current.artCard], Modifier.size(56.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(current.name, fontWeight = FontWeight.SemiBold)
@@ -468,13 +468,16 @@ private fun CopiesTab(deps: Deps, open: (Token) -> Unit) {
             }
             TextButton(onClick = { picking = true }) { Text("Change") }
         }
-        CardSearch(
-            label = "Search creatures to copy (e.g. Llanowar Elves)",
-            noun = "creatures",
-            search = deps.scryfall::searchCreatures,
-            recent = emptyList(),
-            open = { open(current.copy(it)) },
-        )
+        // A copy-maker that copies other things searches afresh, rather than keeping creature results.
+        key(current.targets) {
+            CardSearch(
+                label = "Search ${current.targetNoun} to copy (e.g. ${current.example})",
+                noun = current.targetNoun,
+                search = { deps.scryfall.searchCopyTargets(current, it) },
+                recent = emptyList(),
+                open = { open(current.copy(it)) },
+            )
+        }
     }
 }
 
@@ -505,7 +508,7 @@ private fun CopyMakerGrid(art: Map<String, String>, last: CopyRule?, pick: (Copy
                         .padding(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    CopyMakerIcon(art[r.name], Modifier.fillMaxWidth().aspectRatio(1.35f))
+                    CopyMakerIcon(art[r.artCard], Modifier.fillMaxWidth().aspectRatio(1.35f))
                     Text(
                         r.name,
                         style = MaterialTheme.typography.labelMedium,
@@ -959,7 +962,7 @@ private fun BubbleSettings(prefs: Prefs) {
             Text("Voice bubble", fontWeight = FontWeight.SemiBold)
             Text(
                 "A mic button that floats over other apps, like LifeTap. Tap it and say a token: " +
-                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\", \"ratadrabik sheoldred\" or any copy-maker from the Copies tab and a creature. Add numbers for a * token (\"ooze 4/4\"), or say \"momir 3\" for Momir. " +
+                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\", \"ratadrabik sheoldred\", \"copy of ashnod's altar\" or any copy-maker from the Copies tab and a card. Add numbers for a * token (\"ooze 4/4\"), or say \"momir 3\" for Momir. " +
                     "It shows the match with a Print button.",
                 style = MaterialTheme.typography.bodySmall,
             )
