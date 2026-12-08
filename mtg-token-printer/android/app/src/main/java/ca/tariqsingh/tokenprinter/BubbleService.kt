@@ -286,6 +286,7 @@ class BubbleService : Service() {
         work?.cancel()
         command.turn?.let { return turn(it) }
         command.momir?.let { return momir(it) }
+        if (command.postman) return postman()
         work = scope.launch {
             var command = command
             val what = when {
@@ -381,6 +382,39 @@ class BubbleService : Service() {
             val prefix = if (commander) "Turn $turn · Momir $mv: " else "Momir $mv: "
             present(Candidate(prefix, token, 1, null, null, null), startingPt(token, null, null))
         }
+    }
+
+    /**
+     * The Traveling Postman: random cards until one makes a token other than a copy; its tokens
+     * come up one at a time (Next) to choose from.
+     */
+    private fun postman() {
+        work = scope.launch {
+            card().message("Postman: turning over random cards…")
+            val delivery = try {
+                deps.scryfall.postmanDelivery(deps.prefs.allCards)
+            } catch (e: ApiException) {
+                card().message(e.message ?: "Search failed.", failed = true)
+                return@launch
+            }
+            if (delivery == null) {
+                card().message("No token-maker came up in ${Postman.MAX_TRIES} random cards. Say \"postman\" again.", failed = true)
+                return@launch
+            }
+            showDelivery(delivery, 0)
+        }
+    }
+
+    private suspend fun showDelivery(delivery: Delivery, index: Int) {
+        val token = delivery.tokens[index]
+        val count = delivery.tokens.size
+        val prefix = "Postman (${delivery.source.name}${if (count > 1) ", ${index + 1} of $count" else ""}): "
+        val next = if (count > 1) {
+            { work = scope.launch { showDelivery(delivery, (index + 1) % count) } }
+        } else {
+            null
+        }
+        present(Candidate(prefix, token, 1, null, null, next), startingPt(token, null, null))
     }
 
     /** What the card offers: [base] before any power/toughness is set, and where printing records the pick. */

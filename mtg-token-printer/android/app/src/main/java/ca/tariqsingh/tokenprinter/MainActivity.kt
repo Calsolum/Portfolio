@@ -173,7 +173,7 @@ private val TokenListSaver = Saver<List<Token>, ArrayList<String>>(
     restore = { saved -> saved.map { Token.fromJson(JSONObject(it)) } },
 )
 
-private val TABS = listOf("Search", "Emblems", "Copies", "Momir", "Make your own")
+private val TABS = listOf("Search", "Emblems", "Copies", "Momir", "Postman", "Make your own")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -249,6 +249,7 @@ private fun TabContent(deps: Deps, tab: Int, open: (Token) -> Unit) {
             1 -> EmblemTab(deps, open)
             2 -> CopiesTab(deps, open)
             3 -> MomirTab(deps, open)
+            4 -> PostmanTab(deps, open)
             else -> CustomTab(open)
         }
     }
@@ -429,6 +430,83 @@ private fun MomirTab(deps: Deps, open: (Token) -> Unit) {
                 TextButton(onClick = { typed.toIntOrNull()?.let { setTurn(it) }; settingTurn = false }, enabled = typed.toIntOrNull() != null) { Text("Set") }
             },
             dismissButton = { TextButton(onClick = { settingTurn = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/**
+ * The Traveling Postman: when it deals combat damage, Deliver turns over random cards until one
+ * creates a token other than a copy, then shows the tokens that card makes to choose one.
+ */
+@Composable
+private fun PostmanTab(deps: Deps, open: (Token) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var saved by rememberSaveable { mutableStateOf<String?>(null) }
+    val delivery = remember(saved) { saved?.let { runCatching { Delivery.fromJson(JSONObject(it)) }.getOrNull() } }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val art by produceState<String?>(null) {
+        value = runCatching { deps.scryfall.artCrops(listOf(Postman.CARD))[Postman.CARD] }.getOrNull()
+    }
+
+    Column(Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CopyMakerIcon(art, Modifier.size(72.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(Postman.CARD, fontWeight = FontWeight.SemiBold)
+                Text("Legendary Creature — Human Artist · Flying", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text(Postman.ORACLE, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+        Button(
+            onClick = {
+                loading = true
+                error = null
+                scope.launch {
+                    try {
+                        val found = deps.scryfall.postmanDelivery(deps.prefs.allCards)
+                        if (found == null) {
+                            error = "No token-maker came up in ${Postman.MAX_TRIES} random cards. Try again."
+                        } else {
+                            saved = found.toJson().toString()
+                        }
+                    } catch (e: ApiException) {
+                        error = e.message
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth().height(56.dp).padding(top = 8.dp),
+        ) { Text(if (loading) "Turning over random cards…" else "Deliver (it dealt combat damage)") }
+        if (loading) CircularProgressIndicator(Modifier.padding(16.dp).align(Alignment.CenterHorizontally))
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp)) }
+
+        delivery?.let { d ->
+            Text("The random card", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 20.dp))
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                d.source.colorUrl?.let { AsyncImage(model = it, contentDescription = d.source.name, modifier = Modifier.width(120.dp).aspectRatio(0.716f).clip(RoundedCornerShape(6.dp))) }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(d.source.name, fontWeight = FontWeight.SemiBold)
+                    Text(d.source.typeLine, style = MaterialTheme.typography.bodySmall)
+                    Text(d.source.setName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(
+                if (d.tokens.size == 1) "It makes this token:" else "Choose one of the ${d.tokens.size} tokens it makes:",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            d.tokens.forEach { token -> TokenRow(token) { open(token) } }
+        }
+        Text(
+            "Say \"postman\" to the bubble for the same thing. With All cards on (Settings), Un-set and digital cards can come up too.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 16.dp),
         )
     }
 }
@@ -1060,7 +1138,7 @@ private fun BubbleSettings(prefs: Prefs) {
             Text("Voice bubble", fontWeight = FontWeight.SemiBold)
             Text(
                 "A mic button that floats over other apps, like LifeTap. Tap it and say a token: " +
-                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\", \"ratadrabik sheoldred\", \"copy of ashnod's altar\" or any copy-maker from the Copies tab and a card. Add numbers for a * token (\"ooze 4/4\"), or say \"momir 3\" for Momir. " +
+                    "\"two goblins\", \"treasure\", \"elspeth emblem\", \"balloon llanowar elves\", \"ratadrabik sheoldred\", \"copy of ashnod's altar\" or any copy-maker from the Copies tab and a card. Add numbers for a * token (\"ooze 4/4\"), or say \"momir 3\" for Momir and \"postman\" for The Traveling Postman. " +
                     "It shows the match with a Print button.",
                 style = MaterialTheme.typography.bodySmall,
             )

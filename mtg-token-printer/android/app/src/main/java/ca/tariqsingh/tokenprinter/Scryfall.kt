@@ -78,6 +78,28 @@ class Scryfall(private val cacheDir: File) {
     }
 
     /**
+     * The Traveling Postman: turn over random cards until one creates a token other than a copy,
+     * and return it with those tokens (fetched in one request). Null after [Postman.MAX_TRIES] misses.
+     */
+    suspend fun postmanDelivery(allCards: Boolean): Delivery? = withContext(Dispatchers.IO) {
+        val q = URLEncoder.encode(Postman.query(allCards), "UTF-8")
+        repeat(Postman.MAX_TRIES) {
+            val (code, body) = get("$API/cards/random?q=$q")
+            if (code != 200) throw ApiException("Scryfall search failed ($code).")
+            val card = JSONObject(body.decodeToString())
+            val ids = Postman.tokenIds(card)
+            if (ids.isEmpty()) return@repeat
+            val identifiers = JSONArray().apply { ids.forEach { put(JSONObject().put("id", it)) } }
+            val (tokensCode, tokensBody) = get("$API/cards/collection", JSONObject().put("identifiers", identifiers).toString())
+            if (tokensCode != 200) throw ApiException("Scryfall search failed ($tokensCode).")
+            val data = JSONObject(tokensBody.decodeToString()).optJSONArray("data") ?: JSONArray()
+            val tokens = List(data.length()) { summarize(data.getJSONObject(it)) }
+            if (tokens.isNotEmpty()) return@withContext Delivery(summarize(card), tokens)
+        }
+        null
+    }
+
+    /**
      * Art crops for these card names (the copy-makers' icons), from one Scryfall request,
      * kept on the phone afterwards. Names Scryfall doesn't know are left out.
      */
