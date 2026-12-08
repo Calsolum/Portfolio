@@ -15,9 +15,15 @@ object MomirGame {
     /** The mana value a turn rolls by default. */
     fun manaValueFor(turn: Int): Int = turn.coerceIn(0, VoiceCommand.MAX_MANA_VALUE)
 
-    /** Classic is any paper creature; Commander mode also needs it to be legal in Commander. */
-    fun query(mv: Int, commander: Boolean): String =
-        CopyRule.momirQuery(mv) + if (commander) " legal:commander" else ""
+    /**
+     * Classic is any paper creature; Commander mode also needs it to be legal in Commander.
+     * [allCards] (Settings) drops every limit: banned, Un-set, digital-only and all.
+     */
+    fun query(mv: Int, commander: Boolean, allCards: Boolean = false): String = when {
+        allCards -> "t:creature mv=$mv -is:token"
+        commander -> CopyRule.momirQuery(mv) + " legal:commander"
+        else -> CopyRule.momirQuery(mv)
+    }
 
     /** Shown under the token in Printed recently, e.g. "Momir · turn 4". */
     fun note(turn: Int?): String = if (turn == null) "Momir" else "Momir · turn $turn"

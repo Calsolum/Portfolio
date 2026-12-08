@@ -3,6 +3,7 @@ package ca.tariqsingh.tokenprinter
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.text.format.DateUtils
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -271,6 +272,9 @@ private fun MomirTab(deps: Deps, open: (Token) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     var settingTurn by remember { mutableStateOf(false) }
+    var allCards by remember { mutableStateOf(deps.prefs.allCards) }
+    var history by remember { mutableStateOf(deps.prefs.momirHistory()) }
+    var confirmClear by remember { mutableStateOf(false) }
 
     fun setTurn(t: Int) {
         turn = MomirGame.clampTurn(t)
@@ -292,9 +296,12 @@ private fun MomirTab(deps: Deps, open: (Token) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !commander, onClick = { commander = false; deps.prefs.momirCommander = false; error = null }, label = { Text("Classic") })
             FilterChip(selected = commander, onClick = { commander = true; deps.prefs.momirCommander = true; error = null }, label = { Text("Commander") })
+            FilterChip(selected = allCards, onClick = { allCards = !allCards; deps.prefs.allCards = allCards; error = null }, label = { Text("All cards") })
         }
         Text(
-            if (commander) {
+            if (allCards) {
+                "All cards: any creature can come up, including ones banned in Commander, from Un-sets or digital-only."
+            } else if (commander) {
                 "Commander Momir: the mana value follows the turn, and only creatures legal in Commander come up."
             } else {
                 "Momir Vig: pay X, discard a card, and make a token copy of a random creature with mana value X."
@@ -350,12 +357,15 @@ private fun MomirTab(deps: Deps, open: (Token) -> Unit) {
                 val rollTurn = if (commander) turn else null
                 scope.launch {
                     try {
-                        val creature = deps.scryfall.random(MomirGame.query(mv, commander))
+                        val creature = deps.scryfall.random(MomirGame.query(mv, commander, allCards))
                         if (creature == null) {
-                            error = if (commander) "No Commander-legal creatures have mana value $mv." else "No creatures have mana value $mv."
+                            error = if (commander && !allCards) "No Commander-legal creatures have mana value $mv." else "No creatures have mana value $mv."
                         } else {
                             override = null
-                            open(MomirGame.token(creature, rollTurn))
+                            val token = MomirGame.token(creature, rollTurn)
+                            deps.prefs.addMomirRoll(MomirRoll(token, mv, rollTurn, System.currentTimeMillis()))
+                            history = deps.prefs.momirHistory()
+                            open(token)
                         }
                     } catch (e: ApiException) {
                         error = e.message
@@ -379,8 +389,20 @@ private fun MomirTab(deps: Deps, open: (Token) -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 16.dp),
         )
+        MomirHistory(history, open) { confirmClear = true }
     }
 
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear Momir history?") },
+            text = { Text("All ${history.size} creatures in the list go. This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = { deps.prefs.clearMomirHistory(); history = emptyList(); confirmClear = false }) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
+    }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
@@ -469,11 +491,12 @@ private fun CopiesTab(deps: Deps, open: (Token) -> Unit) {
             TextButton(onClick = { picking = true }) { Text("Change") }
         }
         // A copy-maker that copies other things searches afresh, rather than keeping creature results.
-        key(current.targets) {
+        val allCards = deps.prefs.allCards
+        key(current.targets, allCards) {
             CardSearch(
                 label = "Search ${current.targetNoun} to copy (e.g. ${current.example})",
                 noun = current.targetNoun,
-                search = { deps.scryfall.searchCopyTargets(current, it) },
+                search = { deps.scryfall.searchCopyTargets(current, it, allCards) },
                 recent = emptyList(),
                 open = { open(current.copy(it)) },
             )
@@ -708,6 +731,9 @@ private fun FaceDetail(
     var progress by remember { mutableFloatStateOf(0f) }
     var failed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    // The card in colour comes first; one tap shows the black-and-white label, the next prints it.
+    val colorUrl = original.colorUrl
+    var showCard by remember { mutableStateOf(colorUrl != null) }
 
     // Keep the screen on while printing so Android doesn't slow the app mid-label.
     val view = LocalView.current
@@ -779,15 +805,30 @@ private fun FaceDetail(
                 )
             }
         }
-        Box(
-            Modifier.fillMaxWidth(0.75f).aspectRatio(LabelRenderer.WIDTH.toFloat() / LabelRenderer.HEIGHT).border(1.dp, MaterialTheme.colorScheme.outline),
-            contentAlignment = Alignment.Center,
-        ) {
-            val bitmap = label
-            if (bitmap != null) {
-                Image(bitmap.asImageBitmap(), contentDescription = "Label preview", modifier = Modifier.fillMaxSize())
-            } else {
-                CircularProgressIndicator()
+        if (colorUrl != null) {
+            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = showCard, onClick = { showCard = true }, label = { Text("Card") })
+                FilterChip(selected = !showCard, onClick = { showCard = false }, label = { Text("Label (B&W)") })
+            }
+        }
+        if (showCard && colorUrl != null) {
+            AsyncImage(
+                model = colorUrl,
+                contentDescription = "Card in colour",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth(0.75f).aspectRatio(0.716f).clip(RoundedCornerShape(12.dp)).clickable { showCard = false },
+            )
+        } else {
+            Box(
+                Modifier.fillMaxWidth(0.75f).aspectRatio(LabelRenderer.WIDTH.toFloat() / LabelRenderer.HEIGHT).border(1.dp, MaterialTheme.colorScheme.outline),
+                contentAlignment = Alignment.Center,
+            ) {
+                val bitmap = label
+                if (bitmap != null) {
+                    Image(bitmap.asImageBitmap(), contentDescription = "Label preview", modifier = Modifier.fillMaxSize())
+                } else {
+                    CircularProgressIndicator()
+                }
             }
         }
 
@@ -831,7 +872,9 @@ private fun FaceDetail(
             OutlinedButton(onClick = { copies++ }, enabled = copies < 10 && !busy) { Text("+") }
         }
 
-        Button(
+        if (showCard) {
+            Button(onClick = { showCard = false }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Next: label preview") }
+        } else Button(
             onClick = {
                 val missing = bluetoothPermissions.filter {
                     ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
@@ -855,6 +898,59 @@ private fun FaceDetail(
             OutlinedButton(onClick = back, modifier = Modifier.fillMaxWidth().height(56.dp).padding(top = 8.dp)) {
                 Text("Back to $from")
             }
+        }
+    }
+}
+
+/** "All cards": Momir and the Copies search stop leaving cards out (Commander bans, Un-sets, digital-only). */
+@Composable
+private fun AllCardsSetting(prefs: Prefs) {
+    var on by remember { mutableStateOf(prefs.allCards) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("All cards", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Momir and the Copies search include every card: ones not legal in Commander, from Un-sets and digital-only. " +
+                    "Off, Momir keeps to paper cards (and Commander-legal ones in Commander mode) and Copies leaves out digital-only cards. " +
+                    "Token and emblem searches already show everything.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Switch(checked = on, onCheckedChange = { on = it; prefs.allCards = it })
+    }
+}
+
+/** Every creature Momir made, newest first: tap one to see it and print it again. */
+@Composable
+private fun MomirHistory(history: List<MomirRoll>, open: (Token) -> Unit, clear: () -> Unit) {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("History", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        if (history.isNotEmpty()) TextButton(onClick = clear) { Text("Clear") }
+    }
+    if (history.isEmpty()) {
+        Text("Creatures Momir makes show up here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
+    }
+    history.forEach { roll ->
+        Row(
+            Modifier.fillMaxWidth().clickable { open(roll.token) }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (roll.token.thumbUrl != null) {
+                AsyncImage(model = roll.token.thumbUrl, contentDescription = null, modifier = Modifier.width(48.dp).aspectRatio(0.716f))
+            } else {
+                Spacer(Modifier.width(48.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(roll.token.name, fontWeight = FontWeight.SemiBold)
+                Text(
+                    roll.details + " · " + DateUtils.formatDateTime(context, roll.atMillis, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            roll.token.pt?.let { Text(it, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp)) }
         }
     }
 }
@@ -903,6 +999,8 @@ private fun PrinterScreen(prefs: Prefs) {
         if (address != null) {
             OutlinedButton(onClick = { prefs.printerAddress = null; address = null }) { Text("Forget this printer") }
         }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        AllCardsSetting(prefs)
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         BubbleSettings(prefs)
         HorizontalDivider(Modifier.padding(vertical = 8.dp))

@@ -37,6 +37,19 @@ class Prefs(context: Context) {
         get() = prefs.getInt("momir_turn", MomirGame.FIRST_TURN)
         set(value) = prefs.edit().putInt("momir_turn", MomirGame.clampTurn(value)).apply()
 
+    /** "All cards": searches and Momir leave out no card for being banned, digital-only or from an Un-set. */
+    var allCards: Boolean
+        get() = prefs.getBoolean("all_cards", false)
+        set(value) = prefs.edit().putBoolean("all_cards", value).apply()
+
+    /** Every creature Momir made, newest first, so one can be looked at or printed again. */
+    fun momirHistory(): List<MomirRoll> = MomirRoll.listFromJson(prefs.getString("momir_history", "[]") ?: "[]")
+
+    fun addMomirRoll(roll: MomirRoll) =
+        prefs.edit().putString("momir_history", MomirRoll.listToJson(listOf(roll) + momirHistory())).apply()
+
+    fun clearMomirHistory() = prefs.edit().remove("momir_history").apply()
+
     /** The copy-making card last picked in the Copies tab. */
     var copyMaker: String?
         get() = prefs.getString("copy_maker", null)

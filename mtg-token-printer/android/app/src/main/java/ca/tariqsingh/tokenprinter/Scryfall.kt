@@ -30,9 +30,12 @@ class Scryfall(private val cacheDir: File) {
     /** Planeswalker emblems ("Elspeth, Sun's Champion Emblem"); Scryfall keeps them apart from tokens. */
     suspend fun searchEmblems(query: String): List<Token> = find("t:emblem ($query)", "unique=art&order=released&dir=desc")
 
-    /** Cards [rule] can copy (creatures, artifacts, any permanent), one printing each, most-played first. */
-    suspend fun searchCopyTargets(rule: CopyRule, query: String): List<Token> =
-        find("${rule.targets} -is:digital ($query)", "unique=cards&order=edhrec")
+    /**
+     * Cards [rule] can copy (creatures, artifacts, any permanent), one printing each, most-played
+     * first. Digital-only cards are left out unless [allCards] is on.
+     */
+    suspend fun searchCopyTargets(rule: CopyRule, query: String, allCards: Boolean = false): List<Token> =
+        find(copyQuery(rule, query, allCards), "unique=cards&order=edhrec")
 
     /** One random card matching [query], or null when none does. */
     suspend fun random(query: String): Token? = withContext(Dispatchers.IO) {
@@ -173,3 +176,7 @@ class Scryfall(private val cacheDir: File) {
             .digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 }
+
+/** The Scryfall query for [rule]'s copy targets; [allCards] keeps digital-only cards in. */
+fun copyQuery(rule: CopyRule, query: String, allCards: Boolean): String =
+    rule.targets + (if (allCards) "" else " -is:digital") + " ($query)"
