@@ -28,6 +28,8 @@ data class VoiceCommand(
     val back: Boolean = false,
     /** Commander Momir's turn counter: "next turn" or "reset turns". */
     val turn: TurnAction? = null,
+    /** The Traveling Postman dealt combat damage: a random token-maker's tokens to choose from. */
+    val postman: Boolean = false,
 ) {
     enum class TurnAction { NEXT, RESET }
 
@@ -50,6 +52,8 @@ data class VoiceCommand(
         private val NEXT_TURN = Regex("^(next turn|new turn|turn up|add a turn|plus one turn|end (of )?turn|pass (the )?turn) $")
         private val RESET_TURNS = Regex("^(reset (the )?turns?|reset (the )?turn counter|turn reset|reset (the )?game|new game) $")
         private val MOMIR_ALONE = Regex("^(momir|mo mir|momo)( vig)?( basic)?( this turn)? $")
+        // "postman", "the traveling postman", "travelling postman delivery", "post man".
+        private val POSTMAN = Regex("^(the )?(travell?ing )?(post ?man|mailman)( deliver(y|s)?| damage)? $")
         private val BACK_BEFORE = Regex("^(the )?(back|flip|other|transformed)( side| face)?( of)? ")
         private val BACK_AFTER = Regex(" (back|flip|other|transformed|flipped)( side| face)? $")
         private val PT = Regex("(^| )(\\d+) ?(/|slash|by) ?(\\d+)(?= )")
@@ -65,6 +69,7 @@ data class VoiceCommand(
             if (NEXT_TURN.matches(s)) return VoiceCommand(1, "", turn = TurnAction.NEXT)
             if (RESET_TURNS.matches(s)) return VoiceCommand(1, "", turn = TurnAction.RESET)
             if (MOMIR_ALONE.matches(s)) return VoiceCommand(1, "", momir = MOMIR_THIS_TURN)
+            if (POSTMAN.matches(s)) return VoiceCommand(1, "", postman = true)
 
             MOMIR.find(s)?.let { m ->
                 val word = m.groupValues[6]
