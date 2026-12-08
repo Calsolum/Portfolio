@@ -29,6 +29,18 @@ class MomirGameTest {
     }
 
     @Test
+    fun allCardsDropsEveryLimit() {
+        assertEquals("t:creature mv=4 -is:token", MomirGame.query(4, commander = true, allCards = true))
+        assertEquals("t:creature mv=4 -is:token", MomirGame.query(4, commander = false, allCards = true))
+    }
+
+    @Test
+    fun copyTargetsLeaveOutDigitalUnlessAllCards() {
+        assertEquals("t:artifact -is:digital (altar)", copyQuery(CopyRule.MIRRORWORKS, "altar", allCards = false))
+        assertEquals("t:artifact (altar)", copyQuery(CopyRule.MIRRORWORKS, "altar", allCards = true))
+    }
+
+    @Test
     fun tokensRememberTheTurn() {
         val creature = Token(id = "c", name = "Grizzly Bears", typeLine = "Creature — Bear", power = "2", toughness = "2", setName = "Alpha",
             back = Token(id = "c", name = "Back", typeLine = "Creature — Bear"))

@@ -20,6 +20,12 @@ data class Token(
     /** This card with its other side up; the side that was up becomes [back]. */
     fun flipped(): Token = back?.copy(back = copy(back = null)) ?: this
 
+    /**
+     * The whole card in colour (Scryfall's "normal" image), shown before the black-and-white label.
+     * Scryfall's image links differ only by size, so it comes from the art crop; null without art.
+     */
+    val colorUrl: String? get() = artUrl?.takeIf { "/art_crop/" in it }?.replace("/art_crop/", "/normal/")
+
     val pt: String? get() = if (!power.isNullOrBlank() && !toughness.isNullOrBlank()) "$power/$toughness" else null
 
     /** Power or toughness set by an ability ("*", "X", "1+*"), so the real numbers are filled in before printing. */

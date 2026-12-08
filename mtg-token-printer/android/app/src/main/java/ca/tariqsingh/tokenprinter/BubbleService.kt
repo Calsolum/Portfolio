@@ -302,9 +302,9 @@ class BubbleService : Service() {
                     rule == CopyRule.TOKEN_COPY -> {
                         val tokens = deps.scryfall.search(command.query.split(" ").joinToString(" ", transform = VoiceCommand::singular))
                         if (tokens.isNotEmpty()) tokens.also { command = command.copy(rule = null) }
-                        else deps.scryfall.searchCopyTargets(rule, command.query)
+                        else deps.scryfall.searchCopyTargets(rule, command.query, deps.prefs.allCards)
                     }
-                    rule != null -> deps.scryfall.searchCopyTargets(rule, command.query)
+                    rule != null -> deps.scryfall.searchCopyTargets(rule, command.query, deps.prefs.allCards)
                     else -> deps.scryfall.search(command.query)
                 }
             } catch (e: ApiException) {
@@ -367,7 +367,7 @@ class BubbleService : Service() {
         work = scope.launch {
             card().message("Momir: finding a random creature with mana value $mv…")
             val creature = try {
-                deps.scryfall.random(MomirGame.query(mv, commander))
+                deps.scryfall.random(MomirGame.query(mv, commander, deps.prefs.allCards))
             } catch (e: ApiException) {
                 card().message(e.message ?: "Search failed.", failed = true)
                 return@launch
@@ -377,6 +377,7 @@ class BubbleService : Service() {
                 return@launch
             }
             val token = MomirGame.token(creature, if (commander) turn else null)
+            deps.prefs.addMomirRoll(MomirRoll(token, mv, if (commander) turn else null, System.currentTimeMillis()))
             val prefix = if (commander) "Turn $turn · Momir $mv: " else "Momir $mv: "
             present(Candidate(prefix, token, 1, null, null, null), startingPt(token, null, null))
         }
@@ -405,6 +406,8 @@ class BubbleService : Service() {
         if (!redraw) card().message("Drawing ${token.name}…")
         val art = deps.scryfall.art(token.artUrl)
         val label = withContext(Dispatchers.Default) { LabelRenderer.render(token, art) }
+        // The card in colour beside the black-and-white label, so both are seen at a glance.
+        val color = deps.scryfall.art(token.colorUrl)
         val onPt = pt?.let { { newPt: Pair<Int, Int> -> work = scope.launch { present(c, newPt, redraw = true) } } }
         val print = { print(token, label, c.copies, c.key, c.matchId) }
         // Double-faced: Flip shows the other side, with its own P/T.
@@ -414,7 +417,7 @@ class BubbleService : Service() {
                 work = scope.launch { present(flipped, startingPt(flipped.base, null, null)) }
             }
         }
-        card().candidate(c.prefix + token.name, listOfNotNull(token.typeLine, token.pt).joinToString("  ·  "), label, print, c.next, pt, onPt, onFlip)
+        card().candidate(c.prefix + token.name, listOfNotNull(token.typeLine, token.pt).joinToString("  ·  "), color, label, print, c.next, pt, onPt, onFlip)
     }
 
     private fun print(token: Token, label: Bitmap, copies: Int, key: String?, matchId: String?) {
@@ -453,7 +456,15 @@ class BubbleService : Service() {
         private val ctx = ContextThemeWrapper(this@BubbleService, android.R.style.Theme_Material_Light)
         private val title = TextView(ctx).apply { textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.BLACK) }
         private val subtitle = TextView(ctx).apply { textSize = 13f; setTextColor(Color.DKGRAY) }
-        private val image = ImageView(ctx).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
+        private val colorImage = ImageView(ctx).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = "Card" }
+        private val image = ImageView(ctx).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = "Label preview" }
+        /** The card in colour on the left, the black-and-white label on the right. */
+        private val images = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(colorImage, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) })
+            addView(image, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        }
         private val status = TextView(ctx).apply { textSize = 14f; setPadding(0, dp(8), 0, 0) }
         private var pt: Pair<Int, Int>? = null
         private var onPt: ((Pair<Int, Int>) -> Unit)? = null
@@ -488,7 +499,7 @@ class BubbleService : Service() {
             background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(20).toFloat() }
             addView(title)
             addView(subtitle)
-            addView(image, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(220)).apply { topMargin = dp(8) })
+            addView(images, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(220)).apply { topMargin = dp(8) })
             addView(ptRow)
             addView(status)
             addView(LinearLayout(ctx).apply {
@@ -529,7 +540,7 @@ class BubbleService : Service() {
         fun message(text: String, failed: Boolean = false) {
             title.visibility = View.GONE
             subtitle.visibility = View.GONE
-            image.visibility = View.GONE
+            images.visibility = View.GONE
             ptRow.visibility = View.GONE
             status.text = text
             status.setTextColor(if (failed) ERROR else Color.BLACK)
@@ -544,6 +555,7 @@ class BubbleService : Service() {
         fun candidate(
             name: String,
             details: String,
+            color: Bitmap?,
             label: Bitmap,
             onPrint: () -> Unit,
             onNext: (() -> Unit)?,
@@ -562,8 +574,10 @@ class BubbleService : Service() {
             title.visibility = View.VISIBLE
             subtitle.text = details
             subtitle.visibility = View.VISIBLE
+            colorImage.setImageBitmap(color)
+            colorImage.visibility = if (color != null) View.VISIBLE else View.GONE
             image.setImageBitmap(label)
-            image.visibility = View.VISIBLE
+            images.visibility = View.VISIBLE
             status.text = ""
             printButton.visibility = View.VISIBLE
             printButton.isEnabled = true
