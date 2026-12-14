@@ -159,7 +159,7 @@ export const works: Work[] = [
     blurb:
       "A collection of short poems that move between the natural world and the human one — using forests, seasons, moonlight, and stone to speak about society, memory, emotion, and growth. Quiet in its observations and deliberate in its turns.",
     quote: {
-      text: "The caged canary sleeps under cold bars.\nOutside the security of the cell lies adventure\nand the door was open.\nThis canary will not be content in a cage.",
+      text: "The caged canary sleeps under cold bars.\n…\nOutside the security of the cell lies adventure and the door was open.\n…\nThis canary will not be content in a cage.",
       attribution: '"Bravery", from Seasons of Everything',
     },
     readable: true,
@@ -172,7 +172,7 @@ export const works: Work[] = [
     blurb:
       "What happens after the end of an epic? Another story begins. A warrior reborn into an unfamiliar world with all his memories intact — navigating childhood, secrets, and the slow reconstruction of a life he never asked for.",
     quote: {
-      text: "“A demon's face! What the hell? I need to move! I need to escape!” — he tried to run. He had no strength. He tried to speak. All he heard was one wild wail.",
+      text: "A demon's face!\n'What the hell? Shit, I need to move! I need to escape! This demon is going to kill me!'",
       attribution: "The Infinite Cycle",
     },
     readable: true,
@@ -185,7 +185,7 @@ export const works: Work[] = [
     blurb:
       "Ghosts are terrorizing the residents of a countryside mansion. The client is frightened. The detective is reckless — and one of the apparitions seems to know it. A traditional mystery told through the eyes of Toni, Veritas' assistant, revealing its detective slowly, one unguarded moment at a time.",
     quote: {
-      text: '"You." Toni pointed at Veritas. "Threw." He mimed an overhand throw. "Pebbles." He pinched his fingers. "At my face."',
+      text: '"You." Toni pointed at Veritas with his extended hand. "Threw." He mimed an overhand throw. "Pebbles." He pinched his fingers together in front of him. "At my." He motioned to his body with outstretched fingers. "Face."',
       attribution: "Veritas Case Files: Forest of the Dead",
     },
     readable: true,
