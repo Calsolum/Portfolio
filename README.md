@@ -77,6 +77,21 @@ text runs in the PDF's header line: the first and last digit groups of the phone
 pass in, plus `POSTAL_PREFIX`. Update those to match the new export, then rerun step 3.
 On macOS or Linux, use `python3` in place of `python`.
 
+## Updating the script PDFs
+
+The two script PDFs in `public/downloads/` are built from Fountain sources in
+`scripts/screenplays/` (plain-text screenplay format that Highland, Fade In and other
+screenwriting apps can open). To change a script, edit its `.fountain` file, then rebuild:
+
+```bash
+node scripts/screenplays/render.mjs scripts/screenplays/overlooked.fountain public/downloads/overlooked.pdf
+node scripts/screenplays/render.mjs scripts/screenplays/the-tongue-cut-sparrow.fountain public/downloads/the-tongue-cut-sparrow.pdf
+```
+
+It needs Playwright with Chromium (`npx playwright install chromium`), `pdfunite` from Poppler
+(for the title page), and network access for the Courier Prime font. The web versions in
+`src/content/` are separate, shorter edits of each script, so apply a text fix to both.
+
 ## Structure
 
 ```
@@ -94,6 +109,7 @@ src/app/api/        API routes: deals/web (the web search behind /deals), smash-
 src/lib/            content loaders, and the rate limiter both API routes use
 public/apps/        self-contained playable builds (DrunkQuest, Tragedy Looper)
 public/downloads/   script PDFs and the resume
+scripts/screenplays/ Fountain sources for the script PDFs, and the script that renders them
 mtg-token-printer/  phone app that prints MTG tokens on a Bluetooth label printer (not part of the site)
 ```
 
