@@ -35,7 +35,7 @@ export function Footer() {
         </ul>
 
         <p className="font-mono text-xs text-muted">
-          © {new Date().getFullYear()} {profile.name}
+          © {new Date().getFullYear()} {profile.name} · Nameless Knight Studio
         </p>
       </Container>
     </footer>

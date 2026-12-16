@@ -85,7 +85,7 @@ export const sections: Section[] = [
     title: "Interactive",
     titleLine2: "Worlds",
     intro:
-      "Two games in development, built in Visual Novel Maker and RPG Maker. Each one a short, self-contained experience built around consequence.",
+      "Games by Nameless Knight Studio, my one-person indie studio. Two games in development, built in Visual Novel Maker and RPG Maker. Each one a short, self-contained experience built around consequence.",
   },
   {
     id: "poetry",
