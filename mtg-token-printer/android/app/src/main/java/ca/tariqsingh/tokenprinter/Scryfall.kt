@@ -191,6 +191,9 @@ class Scryfall(private val cacheDir: File) {
                 setName = card.optString("set_name"),
                 thumbUrl = images?.optString("small")?.ifEmpty { null },
                 artUrl = images?.optString("art_crop")?.ifEmpty { null },
+                // Each face has its own colours (a white front can transform into a black back).
+                colors = (face.optJSONArray("colors") ?: card.optJSONArray("colors"))
+                    ?.let { a -> ManaColors.normalize(List(a.length()) { a.getString(it) }) },
             )
         }
 

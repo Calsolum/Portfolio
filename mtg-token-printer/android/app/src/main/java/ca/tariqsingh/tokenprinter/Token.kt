@@ -16,6 +16,8 @@ data class Token(
     val artUrl: String? = null,
     /** The other side of a double-faced card or token (transform, modal, flip), or null. */
     val back: Token? = null,
+    /** Its colours, e.g. ["R", "G"]; empty is colorless; null when not known (tokens saved before 2.13). */
+    val colors: List<String>? = null,
 ) {
     /** This card with its other side up; the side that was up becomes [back]. */
     fun flipped(): Token = back?.copy(back = copy(back = null)) ?: this
@@ -49,6 +51,7 @@ data class Token(
         .put("thumb_url", thumbUrl ?: JSONObject.NULL)
         .put("art_url", artUrl ?: JSONObject.NULL)
         .put("back", back?.toJson() ?: JSONObject.NULL)
+        .put("colors", colors?.let { org.json.JSONArray(it) } ?: JSONObject.NULL)
 
     companion object {
         private val PLAIN_NUMBER = Regex("^-?\\d+$")
@@ -67,6 +70,7 @@ data class Token(
             thumbUrl = o.optStringOrNull("thumb_url"),
             artUrl = o.optStringOrNull("art_url"),
             back = o.optJSONObject("back")?.let { fromJson(it) },
+            colors = o.optJSONArray("colors")?.let { a -> List(a.length()) { a.getString(it) } },
         )
     }
 }

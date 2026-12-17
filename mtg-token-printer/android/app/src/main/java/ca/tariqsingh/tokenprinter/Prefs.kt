@@ -37,6 +37,11 @@ class Prefs(context: Context) {
         get() = prefs.getInt("momir_turn", MomirGame.FIRST_TURN)
         set(value) = prefs.edit().putInt("momir_turn", MomirGame.clampTurn(value)).apply()
 
+    /** Print the token's colours on the label (circled W U B R G / C and the colour words). */
+    var showColor: Boolean
+        get() = prefs.getBoolean("show_color", true)
+        set(value) = prefs.edit().putBoolean("show_color", value).apply()
+
     /** "All cards": searches and Momir leave out no card for being banned, digital-only or from an Un-set. */
     var allCards: Boolean
         get() = prefs.getBoolean("all_cards", false)

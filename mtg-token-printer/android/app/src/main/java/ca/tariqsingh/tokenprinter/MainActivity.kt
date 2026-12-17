@@ -523,7 +523,7 @@ private fun SearchTab(deps: Deps, open: (Token) -> Unit) = CardSearch(
 
 /** A small copy of the label as it printed (Balloon, Momir, edited P/T and all), for the history list. */
 private suspend fun labelPreview(deps: Deps, token: Token): Bitmap = withContext(Dispatchers.Default) {
-    val label = LabelRenderer.render(token, deps.scryfall.art(token.artUrl))
+    val label = LabelRenderer.render(token, deps.scryfall.art(token.artUrl), deps.prefs.showColor)
     Bitmap.createScaledBitmap(label, label.width / 4, label.height / 4, true).also { if (it !== label) label.recycle() }
 }
 
@@ -744,6 +744,8 @@ private fun CustomTab(open: (Token) -> Unit) {
     var power by rememberSaveable { mutableStateOf("") }
     var toughness by rememberSaveable { mutableStateOf("") }
     var text by rememberSaveable { mutableStateOf("") }
+    // Colours picked, as "WG"; none is colorless.
+    var colors by rememberSaveable { mutableStateOf("") }
 
     Column(
         Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
@@ -756,6 +758,17 @@ private fun CustomTab(open: (Token) -> Unit) {
             OutlinedTextField(toughness, { toughness = it.take(4) }, label = { Text("Toughness") }, singleLine = true, modifier = Modifier.weight(1f))
         }
         OutlinedTextField(text, { text = it }, label = { Text("Rules text (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        Text("Color (none picked is colorless)", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ManaColors.ORDER.forEach { c ->
+                FilterChip(
+                    selected = c in colors,
+                    onClick = { colors = if (c in colors) colors.replace(c, "") else ManaColors.normalize((colors + c).map { it.toString() }).joinToString("") },
+                    label = { Text(c, fontWeight = FontWeight.Bold) },
+                )
+            }
+        }
+        Text(ManaColors.words(colors.map { it.toString() }), style = MaterialTheme.typography.bodySmall)
         Button(
             onClick = {
                 open(
@@ -766,6 +779,7 @@ private fun CustomTab(open: (Token) -> Unit) {
                         text = text.trim(),
                         power = power.trim().ifEmpty { null },
                         toughness = toughness.trim().ifEmpty { null },
+                        colors = colors.map { it.toString() },
                     ),
                 )
             },
@@ -823,7 +837,7 @@ private fun FaceDetail(
     LaunchedEffect(token) {
         delay(250) // let typing in the P/T fields pause before redrawing
         val art = deps.scryfall.art(token.artUrl)
-        label = withContext(Dispatchers.Default) { LabelRenderer.render(token, art) }
+        label = withContext(Dispatchers.Default) { LabelRenderer.render(token, art, deps.prefs.showColor) }
     }
 
     fun startPrint() {
@@ -998,6 +1012,23 @@ private fun AllCardsSetting(prefs: Prefs) {
     }
 }
 
+/** "Show color on label": the circled colour letters on the type bar and the colour words in the footer. */
+@Composable
+private fun ShowColorSetting(prefs: Prefs) {
+    var on by remember { mutableStateOf(prefs.showColor) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Show color on label", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Labels print in black and white, so the token's colours go on as circled letters at the end of the type bar " +
+                    "(W white, U blue, B black, R red, G green, C colorless) and as words above the artist.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Switch(checked = on, onCheckedChange = { on = it; prefs.showColor = it })
+    }
+}
+
 /** Every creature Momir made, newest first: tap one to see it and print it again. */
 @Composable
 private fun MomirHistory(history: List<MomirRoll>, open: (Token) -> Unit, clear: () -> Unit) {
@@ -1079,6 +1110,8 @@ private fun PrinterScreen(prefs: Prefs) {
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         AllCardsSetting(prefs)
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        ShowColorSetting(prefs)
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         BubbleSettings(prefs)
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
