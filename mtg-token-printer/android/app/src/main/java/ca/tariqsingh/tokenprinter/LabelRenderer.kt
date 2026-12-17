@@ -12,13 +12,24 @@ import android.graphics.Typeface
  * Draws a token as a black-and-white label, the same layout the Pi used:
  * name, dithered art, type line on a black bar, rules text, artist credit and
  * a big power/toughness box. The size is the 50x80 mm label's printable area.
+ *
+ * With [render]'s showColor, the token's colours go on too, since the label can't show them:
+ * circled letters like mana symbols (W U B R G, or C for colorless) at the right end of the
+ * type bar, and the colour words ("Red/Green") above the artist credit.
  */
 object LabelRenderer {
     const val WIDTH = 577
     const val HEIGHT = 927
     private const val MARGIN = 20
 
-    fun render(token: Token, art: Bitmap?): Bitmap {
+    private const val SYMBOL = 40f
+    private const val SYMBOL_GAP = 6f
+
+    /** The colour symbols and words to print, or null when they're off, unknown, or it's an emblem. */
+    fun colorsToShow(token: Token, showColor: Boolean): List<String>? =
+        token.colors?.takeIf { showColor && !token.typeLine.trimStart().startsWith("Emblem") }
+
+    fun render(token: Token, art: Bitmap?, showColor: Boolean = true): Bitmap {
         val bmp = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.drawColor(Color.WHITE)
@@ -46,7 +57,8 @@ object LabelRenderer {
 
         // Art, if any. Without art the rules text gets the room.
         val pt = token.pt
-        val footer = if (pt != null) 104f else 56f
+        val colors = colorsToShow(token, showColor)
+        val footer = if (pt != null) 104f else if (colors != null) 84f else 56f
         if (art != null) {
             val artH = ((bottom - top) * 0.44f).toInt()
             val box = Rect((left + 16).toInt(), y.toInt(), (right - 16).toInt(), y.toInt() + artH)
@@ -55,13 +67,26 @@ object LabelRenderer {
             y = box.bottom + 16f
         }
 
-        // Type line on a black bar.
+        // Type line on a black bar, with the colour symbols at its right end.
         val typeLine = token.typeLine.ifBlank { "Token" }
-        val typePaint = fit(typeLine, bold, inner - 8, 30f, 18f).apply { color = Color.WHITE }
-        val barH = typePaint.textSize + 20
+        val symbols = colors?.let { ManaColors.symbols(it) }.orEmpty()
+        val symbolsW = if (symbols.isEmpty()) 0f else symbols.size * (SYMBOL + SYMBOL_GAP) + 4
+        val typePaint = fit(typeLine, bold, inner - 8 - symbolsW, 30f, 16f).apply { color = Color.WHITE }
+        val barH = maxOf(typePaint.textSize + 20, if (symbols.isEmpty()) 0f else SYMBOL + 10)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
         canvas.drawRoundRect(RectF(left + 16, y, right - 16, y + barH), 10f, 10f, fill)
         canvas.drawText(typeLine, left + 28, y + barH / 2 - (typePaint.ascent() + typePaint.descent()) / 2, typePaint)
+        if (symbols.isNotEmpty()) {
+            val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+            val letter = paint(bold, SYMBOL * 0.62f).apply { textAlign = Paint.Align.CENTER }
+            var cx = right - 16 - 8 - SYMBOL / 2 - (symbols.size - 1) * (SYMBOL + SYMBOL_GAP)
+            val cy = y + barH / 2
+            for (symbol in symbols) {
+                canvas.drawCircle(cx, cy, SYMBOL / 2, white)
+                canvas.drawText(symbol, cx, cy - (letter.ascent() + letter.descent()) / 2, letter)
+                cx += SYMBOL + SYMBOL_GAP
+            }
+        }
         y += barH + 18
 
         // Rules text fills what's left above the footer.
@@ -75,7 +100,12 @@ object LabelRenderer {
             }
         }
 
-        // Footer: artist credit on the left, power/toughness box on the right.
+        // Footer: colour words and artist credit on the left, power/toughness box on the right.
+        if (colors != null) {
+            val words = ManaColors.words(colors)
+            val wordsPaint = fit(words, bold, inner - (if (pt != null) 200 else 0), 26f, 16f)
+            canvas.drawText(words, left + 16, bottom - (if (token.artist.isNotBlank()) 50 else 22), wordsPaint)
+        }
         if (token.artist.isNotBlank()) {
             val credit = "Illus. ${token.artist}"
             val creditPaint = fit(credit, Typeface.DEFAULT, inner - (if (pt != null) 200 else 0), 20f, 14f)

@@ -78,6 +78,29 @@ class Scryfall(private val cacheDir: File) {
     }
 
     /**
+     * Cards by Scryfall id, [BATCH] per request (Scryfall's limit) and no faster than its rate
+     * limit. Ids it doesn't know are left out. [progress] gets how many ids have been looked up.
+     */
+    suspend fun cardsById(ids: List<String>, progress: (done: Int, total: Int) -> Unit = { _, _ -> }): Map<String, Token> =
+        withContext(Dispatchers.IO) {
+            val unique = ids.distinct()
+            val found = mutableMapOf<String, Token>()
+            unique.chunked(BATCH).forEachIndexed { i, chunk ->
+                progress(i * BATCH, unique.size)
+                val identifiers = JSONArray().apply { chunk.forEach { put(JSONObject().put("id", it)) } }
+                val (code, body) = get("$API/cards/collection", JSONObject().put("identifiers", identifiers).toString())
+                if (code != 200) throw ApiException("Scryfall lookup failed ($code).")
+                val data = JSONObject(body.decodeToString()).optJSONArray("data") ?: JSONArray()
+                for (j in 0 until data.length()) {
+                    val card = data.getJSONObject(j)
+                    found[card.getString("id")] = summarize(card)
+                }
+            }
+            progress(unique.size, unique.size)
+            found
+        }
+
+    /**
      * The Traveling Postman: turn over random cards until one creates a token other than a copy,
      * and return it with those tokens (fetched in one request). Null after [Postman.MAX_TRIES] misses.
      */
@@ -158,6 +181,8 @@ class Scryfall(private val cacheDir: File) {
         private const val API = "https://api.scryfall.com"
         const val USER_AGENT = "TokenPrinter/2.0 (Android)"
         private const val MIN_INTERVAL_MS = 100L
+        /** Scryfall's /cards/collection takes at most 75 identifiers. */
+        const val BATCH = 75
 
         /** Layouts whose two faces are two sides (or ends) you choose between when printing. */
         private val TWO_SIDED = setOf("transform", "modal_dfc", "double_faced_token", "flip", "reversible_card")
@@ -191,6 +216,9 @@ class Scryfall(private val cacheDir: File) {
                 setName = card.optString("set_name"),
                 thumbUrl = images?.optString("small")?.ifEmpty { null },
                 artUrl = images?.optString("art_crop")?.ifEmpty { null },
+                // Each face has its own colours (a white front can transform into a black back).
+                colors = (face.optJSONArray("colors") ?: card.optJSONArray("colors"))
+                    ?.let { a -> ManaColors.normalize(List(a.length()) { a.getString(it) }) },
             )
         }
 

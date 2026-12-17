@@ -45,7 +45,18 @@ data class CopyRule(
     val targetNoun: String = "creatures",
     /** The card whose art is the icon: [name], unless that isn't a card ("Token copy"). */
     val artCard: String = name,
+    /** The copy's only colours ("it's a 0/1 white Illusion"), or null to keep the card's. */
+    val setColors: List<String>? = null,
+    /** Colours added "in addition to its other colors" (The Jolly Balloon Man's red). */
+    val addColors: List<String> = emptyList(),
 ) {
+    /** The copy's colours: [setColors], or the card's plus [addColors]; null when the card's aren't known. */
+    fun colors(card: List<String>?): List<String>? = when {
+        setColors != null -> ManaColors.normalize(setColors)
+        card == null -> null
+        else -> ManaColors.normalize(card + addColors)
+    }
+
     /** A card to suggest in the search box. */
     val example: String get() = if (targets == CREATURES || targets == CREATURES_OR_ENCHANTMENTS) "Llanowar Elves" else "Ashnod's Altar"
 
@@ -65,6 +76,7 @@ data class CopyRule(
             text = text.joinToString("\n"),
             power = if (creature) power ?: card.power else null,
             toughness = if (creature) toughness ?: card.toughness else null,
+            colors = colors(card.colors),
         )
     }
 
@@ -112,6 +124,7 @@ data class CopyRule(
          */
         val BALLOON = CopyRule(
             key = "balloon",
+            addColors = listOf("R"),
             power = "1",
             toughness = "1",
             addSubtypes = listOf("Balloon"),
@@ -149,6 +162,7 @@ data class CopyRule(
          */
         val PRESTON = CopyRule(
             key = "preston",
+            setColors = listOf("W"),
             power = "0",
             toughness = "1",
             addSubtypes = listOf("Illusion"),
@@ -166,6 +180,7 @@ data class CopyRule(
          */
         val RATADRABIK = CopyRule(
             key = "ratadrabik",
+            addColors = listOf("B"),
             power = "2",
             toughness = "2",
             addSubtypes = listOf("Zombie"),
@@ -249,6 +264,7 @@ data class CopyRule(
          */
         val SCARAB_GOD = CopyRule(
             key = "scarab",
+            setColors = listOf("B"),
             power = "4",
             toughness = "4",
             addSubtypes = listOf("Zombie"),
@@ -298,6 +314,7 @@ data class CopyRule(
         /** Kaya, Intangible Slayer (−3, "target creature or enchantment", not an Aura): "...except it's a 1/1 white Spirit creature with flying in addition to its other types." */
         val KAYA = CopyRule(
             key = "kaya",
+            setColors = listOf("W"),
             power = "1",
             toughness = "1",
             addTypes = listOf("Creature"),
@@ -353,6 +370,7 @@ data class CopyRule(
         /** Croaking Counterpart: "...except it's a 1/1 green Frog." */
         val CROAKING_COUNTERPART = CopyRule(
             key = "croaking",
+            setColors = listOf("G"),
             power = "1",
             toughness = "1",
             addSubtypes = listOf("Frog"),
@@ -370,6 +388,7 @@ data class CopyRule(
          */
         val SAURON = CopyRule(
             key = "sauron",
+            setColors = listOf("B"),
             power = "3",
             toughness = "3",
             addSubtypes = listOf("Wraith"),
@@ -384,6 +403,7 @@ data class CopyRule(
         /** Grist, Voracious Larva // Grist, the Plague Swarm (−6): "...except it's a 1/1 black and green Insect." */
         val GRIST = CopyRule(
             key = "grist",
+            setColors = listOf("B", "G"),
             power = "1",
             toughness = "1",
             addSubtypes = listOf("Insect"),
@@ -397,6 +417,7 @@ data class CopyRule(
         /** Ardyn, the Usurper: "...except it's a 5/5 black Demon." */
         val ARDYN = CopyRule(
             key = "ardyn",
+            setColors = listOf("B"),
             power = "5",
             toughness = "5",
             addSubtypes = listOf("Demon"),

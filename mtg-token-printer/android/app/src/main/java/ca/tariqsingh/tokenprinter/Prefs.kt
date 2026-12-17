@@ -37,6 +37,11 @@ class Prefs(context: Context) {
         get() = prefs.getInt("momir_turn", MomirGame.FIRST_TURN)
         set(value) = prefs.edit().putInt("momir_turn", MomirGame.clampTurn(value)).apply()
 
+    /** Print the token's colours on the label (circled W U B R G / C and the colour words). */
+    var showColor: Boolean
+        get() = prefs.getBoolean("show_color", true)
+        set(value) = prefs.edit().putBoolean("show_color", value).apply()
+
     /** "All cards": searches and Momir leave out no card for being banned, digital-only or from an Un-set. */
     var allCards: Boolean
         get() = prefs.getBoolean("all_cards", false)
@@ -49,6 +54,9 @@ class Prefs(context: Context) {
         prefs.edit().putString("momir_history", MomirRoll.listToJson(listOf(roll) + momirHistory())).apply()
 
     fun clearMomirHistory() = prefs.edit().remove("momir_history").apply()
+
+    /** Replace the Momir history (Refresh history), keeping its order. */
+    fun setMomirHistory(rolls: List<MomirRoll>) = prefs.edit().putString("momir_history", MomirRoll.listToJson(rolls)).apply()
 
     /** The copy-making card last picked in the Copies tab. */
     var copyMaker: String?
@@ -69,6 +77,13 @@ class Prefs(context: Context) {
         val list = listOf(token) + recent().filterNot { it.sameAs(token) }
         val array = JSONArray()
         list.take(MAX_RECENT).forEach { array.put(it.toJson()) }
+        prefs.edit().putString("recent", array.toString()).apply()
+    }
+
+    /** Replace Printed recently (Refresh history), keeping its order. */
+    fun setRecent(tokens: List<Token>) {
+        val array = JSONArray()
+        tokens.take(MAX_RECENT).forEach { array.put(it.toJson()) }
         prefs.edit().putString("recent", array.toString()).apply()
     }
 

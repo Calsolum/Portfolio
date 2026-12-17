@@ -439,7 +439,7 @@ class BubbleService : Service() {
         val token = pt?.let { c.base.withPt(it.first.toString(), it.second.toString()) } ?: c.base
         if (!redraw) card().message("Drawing ${token.name}…")
         val art = deps.scryfall.art(token.artUrl)
-        val label = withContext(Dispatchers.Default) { LabelRenderer.render(token, art) }
+        val label = withContext(Dispatchers.Default) { LabelRenderer.render(token, art, deps.prefs.showColor) }
         // The card in colour beside the black-and-white label, so both are seen at a glance.
         val color = deps.scryfall.art(token.colorUrl)
         val onPt = pt?.let { { newPt: Pair<Int, Int> -> work = scope.launch { present(c, newPt, redraw = true) } } }
