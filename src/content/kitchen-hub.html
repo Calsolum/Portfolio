@@ -10,14 +10,18 @@
 
 <p>A Tea tile drives a Bluetooth tea brewer from the dashboard. Brews can be scheduled ahead or started with Brew now, and the hub keeps a 30-minute gap between brews, with a Brew anyway button to override it. The label printer also gained size presets, calibrated from a printed test card so text lands where it should.</p>
 
+<p>Recipes can now be sent to the kitchen screen from a phone. Sharing a recipe page to Kitchen Hub saves it to Mealie and opens it full-screen on the fridge within a few seconds, waking the screen if it's asleep. A Find Recipe tile searches the saved recipes and a free online recipe database from the touchscreen. While a recipe is open, ingredients can be ticked off and the current step highlighted, and the screen stays awake until it's closed.</p>
+
 <p>Built with Docker, Flask, Nginx, Home Assistant, Grocy, Mealie, and Tailscale for remote access. Full rebuild from backup takes under 30 minutes.</p>
 
 <h2>How it was built</h2>
 
-<p>Tariq designed the system and chose the hardware, then directed Claude to write the software: a first build in a Claude chat, followed by Claude Code sessions from late August to late October 2026. He picked the parts himself, from the Pi 5 and its cooler to the fridge-door touchscreen and a budget barcode scanner, and decided what to build next from daily use.</p>
+<p>Tariq designed the system and chose the hardware, then directed Claude to write the software: a first build in a Claude chat, followed by Claude Code sessions from late August to mid-December 2026. He picked the parts himself, from the Pi 5 and its cooler to the fridge-door touchscreen and a budget barcode scanner, and decided what to build next from daily use.</p>
 
-<p>Most of the work came from using it in the kitchen and reporting back exactly what went wrong. There was no keyboard to type a label, so it got an on-screen keyboard. Label printing took almost a minute, so it was sped up and given a progress bar. Lifting a finger after a scroll opened whatever icon sat underneath, so that gesture was removed. Every fix was tested on the real device before the next one started.</p></p>
+<p>Most of the work came from using it in the kitchen and reporting back exactly what went wrong. There was no keyboard to type a label, so it got an on-screen keyboard. Label printing took almost a minute, so it was sped up and given a progress bar. Lifting a finger after a scroll opened whatever icon sat underneath, so that gesture was removed. Every fix was tested on the real device before the next one started.</p>
 
 <p>The tea brewer came with only a phone app, so Tariq had Claude work out its Bluetooth commands by reading that app's code, then build the brewer controls into the hub. The first real brew was run with him standing at the machine, and he tested Brew anyway himself before calling it done.</p>
+
+<p>For the recipe view, Claude ran a full touch test on the kitchen screen before calling it ready: typing a search on the on-screen keyboard, ticking ingredients and steps, and sending recipes the way the phone does. That test caught two bugs, a recipe view drawn off-screen after the page had scrolled and a first tap that was swallowed when the screen woke, and both were fixed before release.</p>
 
 <p><em>Kitchen Hub runs on a private home network and is not publicly reachable — the source is on <a href="https://github.com/Calsolum/kitchen-hub">GitHub</a>.</em></p>
