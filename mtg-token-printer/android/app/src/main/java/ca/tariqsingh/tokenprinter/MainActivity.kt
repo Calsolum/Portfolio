@@ -218,7 +218,7 @@ private fun App(deps: Deps) {
         Box(Modifier.padding(padding)) {
             when (val s = screen) {
                 Screen.Home -> HomeScreen(deps, tab, { tab = it }, tabState) { screen = Screen.Detail(it) }
-                Screen.Settings -> PrinterScreen(deps.prefs)
+                Screen.Settings -> PrinterScreen(deps)
                 is Screen.Detail -> DetailScreen(deps, s.token, TABS[tab]) { screen = Screen.Home }
             }
         }
@@ -1029,6 +1029,62 @@ private fun ShowColorSetting(prefs: Prefs) {
     }
 }
 
+/**
+ * Refresh history: Printed recently and the Momir history, looked up again on Scryfall so tokens
+ * saved before an update get what it added (colours, in 2.13). Only missing things are filled in.
+ */
+@Composable
+private fun RefreshHistorySetting(deps: Deps) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    Text("History", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+    Text(
+        "Tokens printed before this version have no colours saved. Refresh looks them up on Scryfall again and fills in what's missing; " +
+            "edited P/T, copies and your own tokens stay as they are.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    OutlinedButton(
+        onClick = {
+            busy = true
+            failed = false
+            message = "Looking up history…"
+            scope.launch {
+                try {
+                    val recent = deps.prefs.recent()
+                    val rolls = deps.prefs.momirHistory()
+                    val all = recent + rolls.map { it.token }
+                    val ids = all.filter(HistoryRefresh::needsRefresh).mapNotNull(HistoryRefresh::scryfallId)
+                    val cards = deps.scryfall.cardsById(ids) { done, total -> message = "Refreshing $done of $total…" }
+                    var updated = 0
+                    var notFound = 0
+                    fun refreshed(token: Token): Token {
+                        if (!HistoryRefresh.needsRefresh(token)) return token
+                        val card = cards[HistoryRefresh.scryfallId(token)]
+                        if (card == null) { notFound++; return token }
+                        updated++
+                        return HistoryRefresh.refresh(token, card)
+                    }
+                    val newRecent = recent.map(::refreshed)
+                    val newRolls = rolls.map { it.copy(token = refreshed(it.token)) }
+                    // Prefs write on the main thread, after the lookups.
+                    deps.prefs.setRecent(newRecent)
+                    deps.prefs.setMomirHistory(newRolls)
+                    message = HistoryRefresh.Result(updated, notFound, all.count { it.id == null }).message
+                } catch (e: ApiException) {
+                    failed = true
+                    message = "Refresh failed: ${e.message}"
+                } finally {
+                    busy = false
+                }
+            }
+        },
+        enabled = !busy,
+    ) { Text(if (busy) "Refreshing…" else "Refresh history") }
+    message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
+}
+
 /** Every creature Momir made, newest first: tap one to see it and print it again. */
 @Composable
 private fun MomirHistory(history: List<MomirRoll>, open: (Token) -> Unit, clear: () -> Unit) {
@@ -1093,7 +1149,8 @@ private fun PrintLogSection(prefs: Prefs) {
 }
 
 @Composable
-private fun PrinterScreen(prefs: Prefs) {
+private fun PrinterScreen(deps: Deps) {
+    val prefs = deps.prefs
     val context = LocalContext.current
     var address by remember { mutableStateOf(prefs.printerAddress) }
 
@@ -1112,6 +1169,7 @@ private fun PrinterScreen(prefs: Prefs) {
         AllCardsSetting(prefs)
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         ShowColorSetting(prefs)
+        RefreshHistorySetting(deps)
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         BubbleSettings(prefs)
         HorizontalDivider(Modifier.padding(vertical = 8.dp))

@@ -55,6 +55,9 @@ class Prefs(context: Context) {
 
     fun clearMomirHistory() = prefs.edit().remove("momir_history").apply()
 
+    /** Replace the Momir history (Refresh history), keeping its order. */
+    fun setMomirHistory(rolls: List<MomirRoll>) = prefs.edit().putString("momir_history", MomirRoll.listToJson(rolls)).apply()
+
     /** The copy-making card last picked in the Copies tab. */
     var copyMaker: String?
         get() = prefs.getString("copy_maker", null)
@@ -74,6 +77,13 @@ class Prefs(context: Context) {
         val list = listOf(token) + recent().filterNot { it.sameAs(token) }
         val array = JSONArray()
         list.take(MAX_RECENT).forEach { array.put(it.toJson()) }
+        prefs.edit().putString("recent", array.toString()).apply()
+    }
+
+    /** Replace Printed recently (Refresh history), keeping its order. */
+    fun setRecent(tokens: List<Token>) {
+        val array = JSONArray()
+        tokens.take(MAX_RECENT).forEach { array.put(it.toJson()) }
         prefs.edit().putString("recent", array.toString()).apply()
     }
 
